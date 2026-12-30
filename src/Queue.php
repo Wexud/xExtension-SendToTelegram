@@ -75,6 +75,10 @@ final class Queue {
 		return (int)$this->db->query('SELECT COUNT(*) FROM jobs')->fetchColumn();
 	}
 
+	public function retryAt(): int {
+		return (int)$this->db->query('SELECT until_at FROM throttle')->fetchColumn();
+	}
+
 	// Caller holds the per-user lock. Commit each acknowledged part before requesting the next one.
 	public function deliver(callable $send, int $now): string {
 		if ((int)$this->db->query('SELECT until_at FROM throttle')->fetchColumn() > $now) {

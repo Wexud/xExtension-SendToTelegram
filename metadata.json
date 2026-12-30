@@ -2,7 +2,7 @@
   "name": "Send To Telegram",
   "author": "Wexud",
   "description": "Send selected FreshRSS entries to Telegram using your own bot.",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "entrypoint": "SendToTelegram",
   "type": "user"
 }

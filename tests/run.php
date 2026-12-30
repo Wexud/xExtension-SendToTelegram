@@ -95,7 +95,7 @@ try {
 	check($delivered === [['text' => $parts[1]['photo']], $parts[0]], 'continue after photo fallback');
 	$q->enqueue(6, $start + 13, [$parts[0]]);
 	$network = static fn(array $p): array => ['ok' => false, 'code' => 0, 'delay' => 0];
-	check($q->deliver($network, 303) === 'retry-0' && $q->deliver($record, 332) === 'waiting'
+	check($q->deliver($network, 303) === 'retry-0' && $q->retryAt() === 333 && $q->deliver($record, 332) === 'waiting'
 		&& $q->deliver($record, 333) === 'sent', 'timeout and backoff');
 } finally {
 	unset($q);

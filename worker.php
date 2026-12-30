@@ -23,9 +23,11 @@ try {
 	$status = $extension->processQueue();
 	if (str_starts_with($status, 'retry-')) {
 		Minz_Log::warning('Send To Telegram: ' . $status);
-		fail('Send To Telegram: ' . $status);
 	}
 	echo 'Send To Telegram: ', $status, PHP_EOL;
+	if (!in_array($status, ['empty', 'idle', 'busy'], true)) {
+		$extension->resumeLater();
+	}
 } catch (Throwable $e) {
 	$message = 'Send To Telegram worker failed: ' . get_class($e) . ' at ' . basename($e->getFile()) . ':' . $e->getLine();
 	Minz_Log::error($message);
