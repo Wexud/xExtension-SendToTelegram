@@ -63,6 +63,12 @@ check(Message::compactDigest('<p>Not a digest</p>') === '<p>Not a digest</p>', '
 $same = '<img src="https://pbs.twimg.com/media/Ab-1.jpg"><img src="https://pbs.twimg.com/media/Ab-1?format=jpg&amp;name=orig">';
 check(count(Message::build('F', 'T', $same, '', true, '')) === 2, 'one photo per Twitter picture');
 
+$tweet = '<img src="https://example.org/p.jpg"><p>BREAKING: &quot;Almost all&quot; Fed<br>officials see <a href="https://x.com/a">$BTC</a> hikes in 2027.</p><p>More</p>';
+check(Message::repeatsTitle('BREAKING: "Almost all" Fed officials see $BTC hik…', $tweet) && Message::repeatsTitle('BREAKING: &quot;Almost all&quot; Fed officials ...', $tweet)
+	&& Message::repeatsTitle('BREAKING: "Almost all" Fed officials see $BTC hikes in 2027.', $tweet), 'title repeats the beginning of the text');
+check(!Message::repeatsTitle('Fed minutes', $tweet) && !Message::repeatsTitle('BREAK', $tweet) && !Message::repeatsTitle('…', $tweet)
+	&& !Message::repeatsTitle('Title', '') && !Message::repeatsTitle('Photo', '<img src="https://example.org/p.jpg">'), 'keep a title of its own');
+
 $post = '<p>New <b>market</b> by @boros_fi: <a href="https://x.com/a?b=1&amp;c=2">read more</a> <a href="https://x.com/h">#ETH</a></p>'
 	. '<ul><li><p>One &lt; two</p></li></ul><pre>x = 1</pre><img src="https://example.org/p.jpg">https://boros.fi/x.';
 $markup = new Markup('Hello @boros_fi &amp; co', $post);

@@ -453,14 +453,15 @@ class SendToTelegramExtension extends Minz_Extension {
 				$digest = str_starts_with($entry->guid(), 'daily-digest-');
 				$short = $digest && $compact;
 				$content = $entry->content($feed['images']);
+				$title = !$digest && Message::repeatsTitle($entry->title(), $content) ? '' : $entry->title();
 				if ($translate && !$digest && !$entry->isRead() && !empty($feed['translate'])) {
 					// Translated right before sending
-					$queue->enqueue($id, (int)$entry->id(), [['article' => ['title' => $entry->title(), 'html' => $content,
+					$queue->enqueue($id, (int)$entry->id(), [['article' => ['title' => $title, 'html' => $content,
 						'link' => $entry->link(), 'base' => $base]]]);
 					$found++;
 					continue;
 				}
-				$parts = $entry->isRead() ? [] : Message::build($short ? '' : $names[$id], $entry->title(),
+				$parts = $entry->isRead() ? [] : Message::build($short ? '' : $names[$id], $title,
 					$short ? Message::compactDigest($content) : $content, $entry->link(), $feed['images'], $base);
 				if ($parts !== [] && $digest && $feed['images']) {
 					$parts = array_merge($parts, $this->digestPhotos($dao, $content, $names, $short));

@@ -48,6 +48,34 @@ final class Message {
 		return $m->parts;
 	}
 
+	/** Posts from social networks have no title of their own: it is the beginning of the text, often cut with “…”. */
+	public static function repeatsTitle(string $title, string $html): bool {
+		$clean = static fn(string $s): string => trim(preg_replace('/\s+/u', ' ', $s) ?? '');
+		$title = $clean(self::decode($title));
+		$start = preg_replace('/\s*(?:…|\.{3})$/u', '', $title) ?? $title;
+		$body = $start === '' || $html === '' ? null : self::parse($html)->getElementsByTagName('body')->item(0);
+		if ($body === null) {
+			return false;
+		}
+		$text = $clean(self::plainText($body));
+		// A complete title must not end in the middle of a word of the text
+		return str_starts_with($text, $start)
+			&& ($start !== $title || preg_match('/^[\p{L}\p{N}]/u', substr($text, strlen($start))) !== 1);
+	}
+
+	private static function plainText(DOMNode $node): string {
+		$text = '';
+		foreach ($node->childNodes as $child) {
+			if ($child->nodeType === XML_TEXT_NODE) {
+				$text .= $child->nodeValue;
+			} elseif ($child instanceof DOMElement && !in_array($child->tagName, self::SKIPPED, true)) {
+				$gap = $child->tagName === 'br' || in_array($child->tagName, self::BLOCKS, true) ? ' ' : '';
+				$text .= $gap . self::plainText($child) . $gap;
+			}
+		}
+		return $text;
+	}
+
 	// Twitter serves one picture under several addresses that differ only in size or format.
 	public static function photoKey(string $url): string {
 		return preg_match('~^https?://pbs\.twimg\.com/media/([\w-]+)~i', $url, $match) ? 'twimg:' . $match[1] : $url;
