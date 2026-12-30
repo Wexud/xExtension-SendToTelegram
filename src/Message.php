@@ -57,37 +57,24 @@ final class Message {
 		return array_values(array_unique($matches[1]));
 	}
 
+	/** @return list<string> the same, but only for entries cited in the text, without the list of all sources */
+	public static function citedSources(string $html): array {
+		$root = self::digestText($html);
+		return self::digestSources($root === null ? $html : (string)$root->ownerDocument->saveHTML($root));
+	}
+
 	/** Keep only the text of a Daily Digest and point its citations at the original articles. */
 	public static function compactDigest(string $html): string {
-		$doc = self::parse($html);
-		$root = null;
-		foreach ($doc->getElementsByTagName('div') as $div) {
-			if (in_array('daily-digest', explode(' ', $div->getAttribute('class')), true)) {
-				$root = $div;
-				break;
-			}
-		}
+		$root = self::digestText($html);
 		if ($root === null) {
 			return $html;
 		}
+		$doc = $root->ownerDocument;
 		// Leading line with the period and model
 		$first = $root->firstElementChild;
 		if ($first !== null && $first->tagName === 'p' && $first->firstElementChild?->tagName === 'em'
 			&& $first->textContent === $first->firstElementChild->textContent) {
 			$first->remove();
-		}
-		// Everything from the list of sources: legend, duration and token statistics follow it
-		$list = null;
-		foreach ($root->childNodes as $child) {
-			if ($child instanceof DOMElement && $child->tagName === 'details') {
-				$list = $child;
-			}
-		}
-		if ($list !== null) {
-			while ($list->nextSibling !== null) {
-				$list->nextSibling->remove();
-			}
-			$list->remove();
 		}
 		foreach (iterator_to_array($root->getElementsByTagName('a')) as $link) {
 			if (self::digestSources($link->getAttribute('href')) === []) {
@@ -113,6 +100,35 @@ final class Message {
 			}
 		}
 		return (string)$doc->saveHTML($root);
+	}
+
+	/** The digest without its list of sources, or null if this is not a Daily Digest. */
+	private static function digestText(string $html): ?DOMElement {
+		$doc = self::parse($html);
+		$root = null;
+		foreach ($doc->getElementsByTagName('div') as $div) {
+			if (in_array('daily-digest', explode(' ', $div->getAttribute('class')), true)) {
+				$root = $div;
+				break;
+			}
+		}
+		if ($root === null) {
+			return null;
+		}
+		// Everything from the list of sources: legend, duration and token statistics follow it
+		$list = null;
+		foreach ($root->childNodes as $child) {
+			if ($child instanceof DOMElement && $child->tagName === 'details') {
+				$list = $child;
+			}
+		}
+		if ($list !== null) {
+			while ($list->nextSibling !== null) {
+				$list->nextSibling->remove();
+			}
+			$list->remove();
+		}
+		return $root;
 	}
 
 	public static function caption(string $feed, string $title, string $link): string {

@@ -47,6 +47,9 @@ $digest = '<div class="daily-digest"><p><em>Category · Model</em></p><h3>Под
 	. ' <a href="https://x.com/a?b=1&amp;c=2">original</a>] [<a href="/i/?search=e%3A13">3</a>]</sup></p><hr><h3>1. Ринок</h3><p><em>Курсив</em> <a href="https://x.com/z">z</a></p>'
 	. '<hr><details><summary>The 2 articles</summary><ul><li>[2] <a href="/i/?search=e%3A12">t</a> · <a href="https://x.com/a">original</a></li></ul></details>'
 	. '<p><em>legend</em></p><p><em>5 s · tokens</em></p></div>';
+$listed = str_replace('</ul></details>', '<li>[4] <a href="/i/?search=e%3A14">skipped</a></li></ul></details>', $digest);
+check(Message::citedSources($listed) === ['12', '13'], 'compact mode takes only cited articles');
+check(Message::digestSources($listed) === ['12', '13', '14'], 'full mode takes all listed articles');
 $short = Message::build('', 'Digest', Message::compactDigest($digest), '', false, 'http://192.168.1.2/');
 check(count($short) === 1 && $short[0]['text'] === "<b>Digest</b><b>\n\nПодії</b>\nФакт [<a href=\"https://x.com/a?b=1&amp;c=2\">2</a>] [3]"
 	. "<b>\n\n1. Ринок</b><i>\nКурсив</i> <a href=\"https://x.com/z\">z</a>", 'compact digest');

@@ -303,8 +303,9 @@ class SendToTelegramExtension extends Minz_Extension {
 	}
 
 	// Daily Digest links its source articles but does not copy their images.
-	private function digestPhotos(FreshRSS_EntryDAO $dao, string $html, array $names, bool $silent): array {
-		$ids = Message::digestSources($html);
+	private function digestPhotos(FreshRSS_EntryDAO $dao, string $html, array $names, bool $compact): array {
+		// The compact view hides the list of all sources, so take only the articles cited in the text
+		$ids = $compact ? Message::citedSources($html) : Message::digestSources($html);
 		$entries = [];
 		foreach ($dao->listByIds($ids) as $entry) {
 			$entries[$entry->id()] = $entry;
@@ -319,7 +320,7 @@ class SendToTelegramExtension extends Minz_Extension {
 			foreach (Message::build('', '', $entry->content(), '', true, '') as $part) {
 				if (isset($part['photo'])) {
 					$photos[Message::photoKey($part['photo'])] ??= $part + ['caption' => $caption, 'parse_mode' => 'HTML']
-						+ ($silent ? ['disable_notification' => true] : []);
+						+ ($compact ? ['disable_notification' => true] : []);
 				}
 			}
 			if (count($photos) >= self::MAX_DIGEST_PHOTOS) {

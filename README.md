@@ -61,7 +61,7 @@ A frequent schedule alone does not add requests to sites: each feed still waits 
 [Daily Digest](https://github.com/stdAri/xExtension-DailyDigest) by stdAri is a separate, optional extension that summarizes new articles with an AI model and saves each summary in FreshRSS as an article. Tick its feed like any other, and digests are sent as soon as they are ready.
 
 - **Images** adds up to 20 pictures from the articles in the digest, each with a link to its source.
-- **Compact Daily Digest** keeps only the text, with numbers that open the original articles, and sends the pictures without sound.
+- **Compact Daily Digest** keeps only the text, with numbers that open the original articles, and sends only the pictures of the articles it cites, without sound.
 
 Example of a compact digest in Telegram (made-up news):
 
