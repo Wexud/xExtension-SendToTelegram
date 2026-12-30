@@ -28,10 +28,7 @@ final class Message {
 		$m->text(self::decode($title), 'b');
 		$m->breaks = 2;
 		if ($html !== '') {
-			$doc = new DOMDocument();
-			$doc->loadHTML('<!doctype html><html><head><meta charset="utf-8"></head><body>' . $html . '</body></html>',
-				LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
-			$body = $doc->getElementsByTagName('body')->item(0);
+			$body = self::parse($html)->getElementsByTagName('body')->item(0);
 			if ($body !== null) {
 				$m->walk($body);
 			}
@@ -60,6 +57,57 @@ final class Message {
 		return array_values(array_unique($matches[1]));
 	}
 
+	/** Keep only the text of a Daily Digest and point its citations at the original articles. */
+	public static function compactDigest(string $html): string {
+		$doc = self::parse($html);
+		$root = null;
+		foreach ($doc->getElementsByTagName('div') as $div) {
+			if (in_array('daily-digest', explode(' ', $div->getAttribute('class')), true)) {
+				$root = $div;
+				break;
+			}
+		}
+		if ($root === null) {
+			return $html;
+		}
+		// Leading line with the period and model
+		$first = $root->firstElementChild;
+		if ($first !== null && $first->tagName === 'p' && $first->firstElementChild?->tagName === 'em'
+			&& $first->textContent === $first->firstElementChild->textContent) {
+			$first->remove();
+		}
+		// Everything from the list of sources: legend, duration and token statistics follow it
+		$list = null;
+		foreach ($root->childNodes as $child) {
+			if ($child instanceof DOMElement && $child->tagName === 'details') {
+				$list = $child;
+			}
+		}
+		if ($list !== null) {
+			while ($list->nextSibling !== null) {
+				$list->nextSibling->remove();
+			}
+			$list->remove();
+		}
+		foreach (iterator_to_array($root->getElementsByTagName('a')) as $link) {
+			if (self::digestSources($link->getAttribute('href')) === []) {
+				continue;
+			}
+			$original = $link->nextElementSibling;
+			if ($original !== null && $original->tagName === 'a' && trim((string)$link->nextSibling?->textContent) === ''
+				&& self::digestSources($original->getAttribute('href')) === []) {
+				$link->setAttribute('href', $original->getAttribute('href'));
+				if ($link->nextSibling !== $original) {
+					$link->nextSibling->remove();
+				}
+				$original->remove();
+			} else {
+				$link->replaceWith(...iterator_to_array($link->childNodes));
+			}
+		}
+		return (string)$doc->saveHTML($root);
+	}
+
 	public static function caption(string $feed, string $title, string $link): string {
 		$escape = static fn(string $s): string => htmlspecialchars($s, ENT_COMPAT | ENT_SUBSTITUTE, 'UTF-8');
 		$title = trim(self::decode($title));
@@ -73,6 +121,13 @@ final class Message {
 		}
 		$feed = trim(mb_substr(self::decode($feed), 0, 200, 'UTF-8'));
 		return $feed === '' ? $text : '<i>' . $escape($feed) . "</i>\n" . $text;
+	}
+
+	private static function parse(string $html): DOMDocument {
+		$doc = new DOMDocument();
+		$doc->loadHTML('<!doctype html><html><head><meta charset="utf-8"></head><body>' . $html . '</body></html>',
+			LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
+		return $doc;
 	}
 
 	private static function decode(string $s): string {

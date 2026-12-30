@@ -97,9 +97,9 @@ final class Queue {
 		$code = $response['code'];
 		if ($code === 400 && !empty($response['invalidMedia']) && isset($part['photo'])) {
 			// Telegram could not fetch the image. Keep the URL instead.
-			$this->replace($job['id'], isset($part['caption'])
+			$this->replace($job['id'], array_intersect_key($part, ['disable_notification' => true]) + (isset($part['caption'])
 				? ['text' => $part['caption'] . "\n" . htmlspecialchars($part['photo'], ENT_NOQUOTES, 'UTF-8'), 'parse_mode' => 'HTML']
-				: ['text' => $part['photo']]);
+				: ['text' => $part['photo']]));
 			return 'fallback';
 		}
 		if ($code === 400 && !empty($response['invalidMarkup']) && isset($part['parse_mode'])) {

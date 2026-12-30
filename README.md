@@ -8,6 +8,7 @@ A [FreshRSS](https://freshrss.org) extension that sends new articles to Telegram
 - Full article text with formatting; long articles are split into several messages
 - Images, enabled separately for each feed
 - [Daily Digest](https://github.com/stdAri/xExtension-DailyDigest) support, including images from the articles in the digest
+- Optional compact view of Daily Digest
 - Automatic retries when Telegram is unavailable
 - Never changes the read status of your articles
 - English and Ukrainian interface
@@ -83,9 +84,13 @@ For faster news, run the schedule every 5 minutes (`CRON_MIN: "*/5"` in Docker C
 
 ## Daily Digest
 
-Tick **Send** for the digest feed. Scheduled and manually generated digests are sent as soon as they are ready.
+[Daily Digest](https://github.com/stdAri/xExtension-DailyDigest) by stdAri is a separate, optional FreshRSS extension. It uses an AI model of your choice to summarize new articles on a schedule and adds each summary to FreshRSS as an article. Install and configure it from its own repository; Send To Telegram works without it too.
 
-With **Images** ticked, up to 20 pictures from the articles in the digest follow it, each with a link to the original. For working links to FreshRSS inside the digest, set `base_url` in the FreshRSS configuration to an address you can open from your phone.
+To receive digests in Telegram, tick **Send** for the digest feed. Scheduled and manually generated digests are sent as soon as they are ready.
+
+With **Images** ticked, up to 20 pictures from the articles in the digest follow it, each with a link to the original. Tick **Compact Daily Digest** for a shorter message: no service information, no list of articles at the end, numbers that open the original articles, and images that arrive without sound. Articles that the digest text does not mention are then left out.
+
+Without the compact view, a digest also links to FreshRSS. For those links to work, set `base_url` in the FreshRSS configuration to an address you can open from your phone.
 
 ## Troubleshooting
 

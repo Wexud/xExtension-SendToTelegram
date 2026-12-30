@@ -20,6 +20,8 @@
 			<input id="stt-chat" type="text" name="chat_id" value="<?= $escape($config['chat'] ?? '') ?>" required />
 			<label><input type="checkbox" name="disable_preview" value="1" <?= ($config['previewOff'] ?? true) ? 'checked' : '' ?> />
 				<?= $label('preview') ?></label>
+			<label><input type="checkbox" name="compact_digest" value="1" <?= !empty($config['compactDigest']) ? 'checked' : '' ?> />
+				<?= $label('compact') ?></label>
 		</div>
 	</div>
 	<fieldset>

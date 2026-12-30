@@ -178,6 +178,7 @@ class SendToTelegramExtension extends Minz_Extension {
 		}
 		$chat = Minz_Request::paramString('chat_id');
 		$previewOff = Minz_Request::paramString('disable_preview') === '1';
+		$compactDigest = Minz_Request::paramString('compact_digest') === '1';
 		$action = Minz_Request::paramString('stt_action');
 		$this->error = true;
 		if (!preg_match('/^[0-9]+:[A-Za-z0-9_-]+$/D', $token) || !preg_match('/^(?:-?[0-9]+|@[a-zA-Z0-9_]+)$/D', $chat)) {
@@ -216,7 +217,7 @@ class SendToTelegramExtension extends Minz_Extension {
 				return;
 			}
 			$queue = $this->queue();
-			$config = compact('token', 'chat', 'previewOff', 'feeds');
+			$config = compact('token', 'chat', 'previewOff', 'compactDigest', 'feeds');
 			$this->setUserConfigurationValue('delivery', $config);
 			$this->settings = $config;
 			$queue->sync($feeds);
@@ -253,7 +254,8 @@ class SendToTelegramExtension extends Minz_Extension {
 			$send ??= new Telegram($config['token'], $config['chat'], $config['previewOff']);
 			$deadline = time() + self::MAX_RUN;
 			while (true) {
-				$found = $this->scan($queue, array_intersect_key($config['feeds'], $names), $names);
+				$found = $this->scan($queue, array_intersect_key($config['feeds'], $names), $names,
+					!empty($config['compactDigest']));
 				if ($found === 0 && $queue->pending() === 0) {
 					return 'empty';
 				}
@@ -273,7 +275,7 @@ class SendToTelegramExtension extends Minz_Extension {
 		}
 	}
 
-	private function scan(Queue $queue, array $feeds, array $names): int {
+	private function scan(Queue $queue, array $feeds, array $names, bool $compact): int {
 		$dao = FreshRSS_Factory::createEntryDao();
 		$base = (string)FreshRSS_Context::systemConf()->base_url;
 		$found = 0;
@@ -285,10 +287,13 @@ class SendToTelegramExtension extends Minz_Extension {
 			$start = (string)($queue->cursor($id) + 1);
 			foreach ($dao->listWhere('f', $id, FreshRSS_Entry::STATE_ALL, null, $start,
 					sort: 'id', order: 'ASC', limit: 50) as $entry) {
-				$parts = $entry->isRead() ? [] : Message::build($names[$id], $entry->title(),
-					$entry->content($feed['images']), $entry->link(), $feed['images'], $base);
-				if ($parts !== [] && $feed['images'] && str_starts_with($entry->guid(), 'daily-digest-')) {
-					$parts = array_merge($parts, $this->digestPhotos($dao, $entry->content(false), $names));
+				$digest = str_starts_with($entry->guid(), 'daily-digest-');
+				$short = $digest && $compact;
+				$content = $entry->content($feed['images']);
+				$parts = $entry->isRead() ? [] : Message::build($short ? '' : $names[$id], $entry->title(),
+					$short ? Message::compactDigest($content) : $content, $entry->link(), $feed['images'], $base);
+				if ($parts !== [] && $digest && $feed['images']) {
+					$parts = array_merge($parts, $this->digestPhotos($dao, $content, $names, $short));
 				}
 				$queue->enqueue($id, (int)$entry->id(), $parts);
 				$found++;
@@ -298,7 +303,7 @@ class SendToTelegramExtension extends Minz_Extension {
 	}
 
 	// Daily Digest links its source articles but does not copy their images.
-	private function digestPhotos(FreshRSS_EntryDAO $dao, string $html, array $names): array {
+	private function digestPhotos(FreshRSS_EntryDAO $dao, string $html, array $names, bool $silent): array {
 		$ids = Message::digestSources($html);
 		$entries = [];
 		foreach ($dao->listByIds($ids) as $entry) {
@@ -313,7 +318,8 @@ class SendToTelegramExtension extends Minz_Extension {
 			$caption = Message::caption($names[$entry->feedId()] ?? '', $entry->title(), $entry->link());
 			foreach (Message::build('', '', $entry->content(), '', true, '') as $part) {
 				if (isset($part['photo'])) {
-					$photos[Message::photoKey($part['photo'])] ??= $part + ['caption' => $caption, 'parse_mode' => 'HTML'];
+					$photos[Message::photoKey($part['photo'])] ??= $part + ['caption' => $caption, 'parse_mode' => 'HTML']
+						+ ($silent ? ['disable_notification' => true] : []);
 				}
 			}
 			if (count($photos) >= self::MAX_DIGEST_PHOTOS) {

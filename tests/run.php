@@ -43,6 +43,14 @@ check(Message::digestSources('<a href="/i/?get=f_1&amp;state=3&amp;search=e%3A12
 	. '<a href="/i/?search=e%3A12">1</a><a href="https://x.com/a">original</a>') === ['12', '7'], 'digest source entries');
 check(Message::caption('A &amp; B', '<T> &quot;q&quot;', 'https://x.com/?a=1&amp;b=2')
 	=== "<i>A &amp; B</i>\n<a href=\"https://x.com/?a=1&amp;b=2\">&lt;T&gt; &quot;q&quot;</a>", 'photo caption');
+$digest = '<div class="daily-digest"><p><em>Category · Model</em></p><h3>Події</h3><p>Факт <sup>[<a href="/i/?search=e%3A12">2</a>'
+	. ' <a href="https://x.com/a?b=1&amp;c=2">original</a>] [<a href="/i/?search=e%3A13">3</a>]</sup></p><hr><h3>1. Ринок</h3><p><em>Курсив</em> <a href="https://x.com/z">z</a></p>'
+	. '<hr><details><summary>The 2 articles</summary><ul><li>[2] <a href="/i/?search=e%3A12">t</a> · <a href="https://x.com/a">original</a></li></ul></details>'
+	. '<p><em>legend</em></p><p><em>5 s · tokens</em></p></div>';
+$short = Message::build('', 'Digest', Message::compactDigest($digest), '', false, 'http://192.168.1.2/');
+check(count($short) === 1 && $short[0]['text'] === "<b>Digest</b><b>\n\nПодії</b>\nФакт [<a href=\"https://x.com/a?b=1&amp;c=2\">2</a>] [3]"
+	. "<b>\n\n1. Ринок</b><i>\nКурсив</i> <a href=\"https://x.com/z\">z</a>", 'compact digest');
+check(Message::compactDigest('<p>Not a digest</p>') === '<p>Not a digest</p>', 'compact mode ignores other content');
 $same = '<img src="https://pbs.twimg.com/media/Ab-1.jpg"><img src="https://pbs.twimg.com/media/Ab-1?format=jpg&amp;name=orig">';
 check(count(Message::build('F', 'T', $same, '', true, '')) === 2, 'one photo per Twitter picture');
 

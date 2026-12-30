@@ -4,6 +4,7 @@ return ['sendtotelegram' => [
 	'chat_id' => 'Chat ID or @channel',
 	'keep' => 'Leave empty to keep the saved token.',
 	'preview' => 'Disable link previews',
+	'compact' => 'Compact Daily Digest: text only, links to the originals, images without sound',
 	'sources' => 'Subscriptions',
 	'feed' => 'Feed',
 	'send' => 'Send',
