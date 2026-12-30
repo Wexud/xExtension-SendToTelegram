@@ -14,9 +14,55 @@ class SendToTelegramExtension extends Minz_Extension {
 	protected array $settings = [];
 	protected string $notice = '';
 	protected bool $error = false;
+	private static array $scheduled = [];
 
 	public function init(): void {
 		$this->registerTranslates();
+		if (PHP_SAPI === 'cli') {
+			$this->registerHook('freshrss_user_maintenance', [$this, 'scheduleDelivery']);
+		}
+	}
+
+	public function scheduleDelivery(): void {
+		$user = Minz_User::name();
+		if ($user === null || $user === '' || isset(self::$scheduled[$user])) {
+			return;
+		}
+		$config = $this->getUserConfigurationValue('delivery', []);
+		if (empty($config['feeds'])) {
+			return;
+		}
+		self::$scheduled[$user] = true;
+		// Daily Digest inserts entries at shutdown. Append our launch after all
+		// already registered callbacks, regardless of extension loading order.
+		register_shutdown_function(static function () use ($user): void {
+			register_shutdown_function(static function () use ($user): void {
+				self::launchWorker($user);
+			});
+		});
+	}
+
+	private static function launchWorker(string $user): void {
+		if (!function_exists('proc_open')) {
+			Minz_Log::error('Send To Telegram: automatic delivery requires CLI proc_open.');
+			return;
+		}
+		$null = PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null';
+		try {
+			$process = proc_open(
+				[PHP_BINARY, __DIR__ . '/worker.php', '--user=' . $user],
+				[0 => ['file', $null, 'r'], 1 => ['file', $null, 'w'], 2 => ['file', $null, 'w']],
+				$pipes, FRESHRSS_PATH
+			);
+			if ($process === false) {
+				Minz_Log::error('Send To Telegram: cannot start delivery worker.');
+				return;
+			}
+			// proc_close would wait for network I/O. The worker owns its own lock.
+			unset($process);
+		} catch (Throwable $e) {
+			Minz_Log::error('Send To Telegram: worker launch failed (' . get_class($e) . ').');
+		}
 	}
 
 	public function install() {

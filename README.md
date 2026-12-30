@@ -6,13 +6,9 @@ Send new unread FreshRSS entries to your own Telegram bot. Select feeds by categ
 
 1. Place the repository in `extensions/xExtension-SendToTelegram` or the configured third-party extensions directory. Use 64-bit PHP 8.1+ with cURL, DOM, mbstring and PDO SQLite for both web and CLI.
 2. Enable **Send To Telegram** in FreshRSS. Enter the bot token and chat ID, select feeds and save. A test sends one real message without saving changes.
-3. From the FreshRSS root, run this command as the FreshRSS user in the existing scheduler, independently of feed refresh. Replace `USERNAME` with the FreshRSS login and adjust the path if necessary.
+3. Use the existing FreshRSS CLI refresh (`app/actualize_script.php` or `cli/actualize-user.php`). The extension launches its worker after shutdown callbacks such as Daily Digest. CLI PHP must allow `proc_open`. Browser refreshes alone do not trigger delivery. Set FreshRSS `base_url` for root-relative digest links.
 
-```sh
-php extensions/xExtension-SendToTelegram/worker.php --user=USERNAME
-```
-
-Run once a minute for each configured account. No worker means no automatic delivery. Set FreshRSS `base_url` for root-relative digest links.
+Upgrading from 0.1.0 keeps your settings and queue. A separate scheduled worker is no longer needed. Each refresh processes up to 15 Telegram requests per user. Retries and remaining parts resume on a subsequent refresh.
 
 ## Delivery
 

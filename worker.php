@@ -22,9 +22,12 @@ if (!$extension instanceof SendToTelegramExtension || !Minz_ExtensionManager::is
 try {
 	$status = $extension->processQueue();
 	if (str_starts_with($status, 'retry-')) {
+		Minz_Log::warning('Send To Telegram: ' . $status);
 		fail('Send To Telegram: ' . $status);
 	}
 	echo 'Send To Telegram: ', $status, PHP_EOL;
 } catch (Throwable $e) {
-	fail('Send To Telegram worker failed: ' . get_class($e) . ' at ' . basename($e->getFile()) . ':' . $e->getLine());
+	$message = 'Send To Telegram worker failed: ' . get_class($e) . ' at ' . basename($e->getFile()) . ':' . $e->getLine();
+	Minz_Log::error($message);
+	fail($message);
 }
