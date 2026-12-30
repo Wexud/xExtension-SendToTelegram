@@ -1,0 +1,6 @@
+/* FreshRSS adds the padding of a message to its full width, so the frame would not fit in the settings. */
+.group-controls .stt-check .alert {
+	box-sizing: border-box;
+	max-width: 100%;
+	overflow-wrap: anywhere;
+}

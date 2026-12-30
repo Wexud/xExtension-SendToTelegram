@@ -37,7 +37,7 @@ class SendToTelegramExtension extends Minz_Extension {
 				return $entry;
 			});
 		}
-		$this->addScript();
+		$this->addAssets();
 		if (PHP_SAPI === 'cli') {
 			$this->registerHook('freshrss_user_maintenance', [$this, 'scheduleDelivery']);
 		} elseif (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
@@ -49,8 +49,9 @@ class SendToTelegramExtension extends Minz_Extension {
 		}
 	}
 
-	private function addScript(): void {
+	private function addAssets(): void {
 		if (Minz_Request::controllerName() === 'extension') {
+			Minz_View::appendStyle($this->getFileUrl('settings.css', 'css'));
 			Minz_View::appendScript($this->getFileUrl('script.js', 'js'));
 		}
 	}
@@ -333,8 +334,8 @@ class SendToTelegramExtension extends Minz_Extension {
 	// One short request to each model shows whether its address, key and name are right.
 	private function checkModels(array $translation): void {
 		$sample = str_starts_with($this->language($translation), 'en')
-			? 'Сьогодні ціна Ethereum зросла на 5%. Подробиці від @ethereum: https://ethereum.org'
-			: 'The price of Ethereum rose 5% today. Details from @ethereum: https://ethereum.org';
+			? 'Сьогодні міська бібліотека працює до 20:00. Подробиці від @example: https://example.org'
+			: 'The city library is open until 8 p.m. today. Details from @example: https://example.org';
 		foreach ($translation['models'] as $i => $model) {
 			if ($i > 0 && $model['url'] === '' && $model['model'] === '') {
 				continue;	// The fallback model is optional
