@@ -97,11 +97,16 @@ final class Queue {
 		$code = $response['code'];
 		if ($code === 400 && !empty($response['invalidMedia']) && isset($part['photo'])) {
 			// Telegram could not fetch the image. Keep the URL instead.
-			$this->replace($job['id'], $part['photo']);
+			$this->replace($job['id'], isset($part['caption'])
+				? ['text' => $part['caption'] . "\n" . htmlspecialchars($part['photo'], ENT_NOQUOTES, 'UTF-8'), 'parse_mode' => 'HTML']
+				: ['text' => $part['photo']]);
 			return 'fallback';
 		}
 		if ($code === 400 && !empty($response['invalidMarkup']) && isset($part['parse_mode'])) {
-			$this->replace($job['id'], html_entity_decode(strip_tags($part['text']), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+			$field = isset($part['photo']) ? 'caption' : 'text';
+			$part[$field] = html_entity_decode(strip_tags($part[$field]), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+			unset($part['parse_mode']);
+			$this->replace($job['id'], $part);
 			return 'fallback';
 		}
 		$delay = max($response['delay'], min(3600, 30 * (2 ** min(7, (int)$job['attempts']))));
@@ -110,7 +115,7 @@ final class Queue {
 		return 'retry-' . $code;
 	}
 
-	private function replace(int $id, string $text): void {
-		$this->run('UPDATE jobs SET payload=? WHERE id=?', [json_encode(['text' => $text], JSON_THROW_ON_ERROR), $id]);
+	private function replace(int $id, array $part): void {
+		$this->run('UPDATE jobs SET payload=? WHERE id=?', [json_encode($part, JSON_THROW_ON_ERROR), $id]);
 	}
 }

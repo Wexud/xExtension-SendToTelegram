@@ -12,7 +12,7 @@ How soon an article reaches FreshRSS still depends on its refresh schedule and t
 
 ## Delivery
 
-Only entries added after feed selection and still unread when scanned are queued. Reading status is never modified. Telegram fetches images from their public URLs. Settings and the SQLite queue live in FreshRSS user data. Keep that directory private and persistent.
+Only entries added after feed selection and still unread when scanned are queued. Reading status is never modified. With images enabled for a Daily Digest feed, up to 20 pictures from its source articles follow the digest, each captioned with its feed and a link to the original. Telegram fetches images from their public URLs. Settings and the SQLite queue live in FreshRSS user data. Keep that directory private and persistent.
 
 Pending items are discarded when their feed is deselected, the destination or token changes, or the extension is re-enabled. The worker sends until the queue is empty, retries failures by itself with growing pauses of up to 15 minutes, and remembers acknowledged parts. Longer pauses resume on a later refresh. A timeout after Telegram accepts a request can still cause a duplicate.
 

@@ -42,11 +42,37 @@ final class Message {
 		}
 		$m->flush();
 		if ($images) {
-			foreach (array_keys($m->images) as $url) {
+			foreach ($m->images as $url) {
 				$m->parts[] = ['photo' => $url];
 			}
 		}
 		return $m->parts;
+	}
+
+	// Twitter serves one picture under several addresses that differ only in size or format.
+	public static function photoKey(string $url): string {
+		return preg_match('~^https?://pbs\.twimg\.com/media/([\w-]+)~i', $url, $match) ? 'twimg:' . $match[1] : $url;
+	}
+
+	/** @return list<string> IDs of the FreshRSS entries linked from a digest, in order of appearance */
+	public static function digestSources(string $html): array {
+		preg_match_all('/[?&]search=e(?:%3A|:)([0-9]+)/i', self::decode($html), $matches);
+		return array_values(array_unique($matches[1]));
+	}
+
+	public static function caption(string $feed, string $title, string $link): string {
+		$escape = static fn(string $s): string => htmlspecialchars($s, ENT_COMPAT | ENT_SUBSTITUTE, 'UTF-8');
+		$title = trim(self::decode($title));
+		if (mb_strlen($title, 'UTF-8') > 200) {
+			$title = mb_substr($title, 0, 199, 'UTF-8') . '…';
+		}
+		$link = self::decode($link);
+		$text = $escape($title === '' ? $link : $title);
+		if (self::url($link)) {
+			$text = '<a href="' . $escape($link) . '">' . $text . '</a>';
+		}
+		$feed = trim(mb_substr(self::decode($feed), 0, 200, 'UTF-8'));
+		return $feed === '' ? $text : '<i>' . $escape($feed) . "</i>\n" . $text;
 	}
 
 	private static function decode(string $s): string {
@@ -80,7 +106,7 @@ final class Message {
 		if ($tag === 'img') {
 			$url = trim($node->getAttribute('src'));
 			if (self::url($url)) {
-				$this->images[$url] = true;
+				$this->images[self::photoKey($url)] ??= $url;
 			}
 			return;
 		}

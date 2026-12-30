@@ -39,6 +39,13 @@ check(str_contains($parts[0]['text'], 'href="https://rss.example.org/i/?get=f_1&
 check(count($parts) === 2 && $parts[1]['photo'] === 'https://example.org/p.jpg', 'unique photo');
 check(count(Message::build('AI', 'Title', $html, '', false, '')) === 1, 'images disabled');
 
+check(Message::digestSources('<a href="/i/?get=f_1&amp;state=3&amp;search=e%3A12">1</a><a href="https://r.example/i/?get=f_1&search=e:7">2</a>'
+	. '<a href="/i/?search=e%3A12">1</a><a href="https://x.com/a">original</a>') === ['12', '7'], 'digest source entries');
+check(Message::caption('A &amp; B', '<T> &quot;q&quot;', 'https://x.com/?a=1&amp;b=2')
+	=== "<i>A &amp; B</i>\n<a href=\"https://x.com/?a=1&amp;b=2\">&lt;T&gt; &quot;q&quot;</a>", 'photo caption');
+$same = '<img src="https://pbs.twimg.com/media/Ab-1.jpg"><img src="https://pbs.twimg.com/media/Ab-1?format=jpg&amp;name=orig">';
+check(count(Message::build('F', 'T', $same, '', true, '')) === 2, 'one photo per Twitter picture');
+
 $file = tempnam(sys_get_temp_dir(), 'stt');
 try {
 	$q = new Queue($file);
@@ -93,7 +100,17 @@ try {
 	$q->deliver($record, 301);
 	$q->deliver($record, 302);
 	check($delivered === [['text' => $parts[1]['photo']], $parts[0]], 'continue after photo fallback');
-	$q->enqueue(6, $start + 13, [$parts[0]]);
+	$photo = ['photo' => 'https://example.org/a.jpg?x=1&y=2', 'caption' => '<i>F</i>', 'parse_mode' => 'HTML'];
+	$badMarkup = static fn(array $p): array => ['ok' => false, 'code' => 400, 'delay' => 0, 'invalidMarkup' => true];
+	$delivered = [];
+	$q->enqueue(6, $start + 13, [$photo, $photo]);
+	$q->deliver($badImage, 302);
+	$q->deliver($record, 302);
+	$q->deliver($badMarkup, 302);
+	$q->deliver($record, 302);
+	check($delivered === [['text' => "<i>F</i>\nhttps://example.org/a.jpg?x=1&amp;y=2", 'parse_mode' => 'HTML'],
+		['photo' => $photo['photo'], 'caption' => 'F']], 'captioned photo fallbacks');
+	$q->enqueue(6, $start + 14, [$parts[0]]);
 	$network = static fn(array $p): array => ['ok' => false, 'code' => 0, 'delay' => 0];
 	check($q->deliver($network, 303) === 'retry-0' && $q->retryAt() === 333 && $q->deliver($record, 332) === 'waiting'
 		&& $q->deliver($record, 333) === 'sent', 'timeout and backoff');

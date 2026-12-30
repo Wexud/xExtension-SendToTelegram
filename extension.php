@@ -16,6 +16,7 @@ class SendToTelegramExtension extends Minz_Extension {
 	protected bool $error = false;
 	private static array $scheduled = [];
 	private const MAX_RUN = 600;	// seconds of continuous delivery
+	private const MAX_DIGEST_PHOTOS = 20;
 	private const MAX_WAIT = 900;	// longer pauses are left to the next refresh
 
 	public function init(): void {
@@ -286,11 +287,40 @@ class SendToTelegramExtension extends Minz_Extension {
 					sort: 'id', order: 'ASC', limit: 50) as $entry) {
 				$parts = $entry->isRead() ? [] : Message::build($names[$id], $entry->title(),
 					$entry->content($feed['images']), $entry->link(), $feed['images'], $base);
+				if ($parts !== [] && $feed['images'] && str_starts_with($entry->guid(), 'daily-digest-')) {
+					$parts = array_merge($parts, $this->digestPhotos($dao, $entry->content(false), $names));
+				}
 				$queue->enqueue($id, (int)$entry->id(), $parts);
 				$found++;
 			}
 		}
 		return $found;
+	}
+
+	// Daily Digest links its source articles but does not copy their images.
+	private function digestPhotos(FreshRSS_EntryDAO $dao, string $html, array $names): array {
+		$ids = Message::digestSources($html);
+		$entries = [];
+		foreach ($dao->listByIds($ids) as $entry) {
+			$entries[$entry->id()] = $entry;
+		}
+		$photos = [];
+		foreach ($ids as $id) {	// Keep the order of the digest
+			if (!isset($entries[$id])) {
+				continue;
+			}
+			$entry = $entries[$id];
+			$caption = Message::caption($names[$entry->feedId()] ?? '', $entry->title(), $entry->link());
+			foreach (Message::build('', '', $entry->content(), '', true, '') as $part) {
+				if (isset($part['photo'])) {
+					$photos[Message::photoKey($part['photo'])] ??= $part + ['caption' => $caption, 'parse_mode' => 'HTML'];
+				}
+			}
+			if (count($photos) >= self::MAX_DIGEST_PHOTOS) {
+				break;
+			}
+		}
+		return array_slice(array_values($photos), 0, self::MAX_DIGEST_PHOTOS);
 	}
 
 	// Continue an interrupted delivery in a fresh process, which also picks up changed settings.
