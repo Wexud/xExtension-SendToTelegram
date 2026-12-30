@@ -80,6 +80,12 @@ $same = $markup->restore(0, ' [[same]] ');
 check($same['title'] === 'Hello @boros_fi & co' && str_contains($same['html'], 'href="https://x.com/h"'), 'same language');
 check(count((new Markup('', str_repeat('<p>' . str_repeat('word ', 500) . '</p>', 5)))->chunks) === 3, 'long article in several requests');
 
+foreach ([[400, '[{"error":{"message":"API key not valid. Please pass a valid API key."}}]', 'key'], [401, '', 'key'], [429, '', 'limit'], [503, '', 'busy'],
+	[404, '{"error":{"message":"models/x is not found"}}', 'model'], [404, '<html>model</html>', 'address'], [301, '', 'address'],
+	[400, '{"error":"x is not a valid model ID"}', 'model'], [400, '{"error":"location is not supported"}', 'rejected']] as [$status, $body, $reason]) {
+	check(Translator::reason($status, $body) === $reason, "HTTP $status means $reason");
+}
+
 $file = tempnam(sys_get_temp_dir(), 'stt');
 try {
 	$q = new Queue($file);

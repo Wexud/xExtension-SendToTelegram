@@ -24,6 +24,8 @@ final class Translator {
 
 	/** @var list<string> reasons of failures, without article text, addresses or keys */
 	public array $errors = [];
+	/** Why the last request failed: key, address, model, limit, busy, rejected or answer */
+	public string $reason = '';
 	/** @var callable */
 	private $ask;
 
@@ -68,6 +70,7 @@ final class Translator {
 			$answer = ($this->ask)($model, $system, $markup->chunks[$index]);
 			if (!isset($answer['text'])) {
 				$this->errors[] = $name . $answer['error'];
+				$this->reason = $answer['reason'] ?? '';
 				$failures = $health['failures'] + 1;
 				$this->health?->setHealth($id, $failures, $failures >= self::MAX_FAILURES ? time() + self::PAUSE : 0);
 				continue;
@@ -80,16 +83,31 @@ final class Translator {
 				return $part;
 			}
 			$this->errors[] = $name . 'links or markup lost';
+			$this->reason = 'answer';
 		}
 		return null;
 	}
 
-	/** @return array{text?:string,error?:string} */
+	// The answer of the service is only searched for known words: it may repeat a part of the key.
+	public static function reason(int $status, string $body): string {
+		$json = is_array(json_decode($body, true));
+		return match (true) {
+			$status === 401 || $status === 403 => 'key',
+			$status === 402 || $status === 429 => 'limit',
+			$status === 408 || $status >= 500 => 'busy',
+			$status === 400 && preg_match('/api.?key|authori[sz]|authentic/i', $body) === 1 => 'key',
+			$json && in_array($status, [400, 404, 422], true) && preg_match('/model/i', $body) === 1 => 'model',
+			$status < 400 || $status === 404 || $status === 405 => 'address',
+			default => 'rejected',
+		};
+	}
+
+	/** @return array{text?:string,error?:string,reason?:string} */
 	private static function request(array $model, string $system, string $text): array {
 		$url = rtrim($model['url'], '/');
 		$ch = curl_init(str_ends_with($url, '/chat/completions') ? $url : $url . '/chat/completions');
 		if ($ch === false) {
-			return ['error' => 'wrong address'];
+			return ['error' => 'wrong address', 'reason' => 'address'];
 		}
 		curl_setopt_array($ch, [
 			CURLOPT_POST => true,
@@ -107,15 +125,20 @@ final class Translator {
 		$body = curl_exec($ch);
 		$status = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
 		if (!is_string($body)) {
-			return ['error' => curl_errno($ch) === CURLE_OPERATION_TIMEDOUT ? 'timeout' : 'no connection'];
+			return curl_errno($ch) === CURLE_OPERATION_TIMEDOUT ? ['error' => 'timeout', 'reason' => 'busy']
+				: ['error' => 'no connection', 'reason' => 'address'];
 		}
 		if ($status !== 200) {
-			return ['error' => 'HTTP ' . $status];
+			return ['error' => 'HTTP ' . $status, 'reason' => self::reason($status, $body)];
 		}
-		$choice = json_decode($body, true)['choices'][0] ?? null;
+		$data = json_decode($body, true);
+		if (!is_array($data)) {
+			return ['error' => 'not an API', 'reason' => 'address'];
+		}
+		$choice = $data['choices'][0] ?? null;
 		$answer = $choice['message']['content'] ?? null;
 		if (!is_string($answer) || trim($answer) === '' || ($choice['finish_reason'] ?? '') === 'length') {
-			return ['error' => 'empty or incomplete answer'];
+			return ['error' => 'empty or incomplete answer', 'reason' => 'answer'];
 		}
 		return ['text' => $answer];
 	}

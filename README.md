@@ -88,7 +88,7 @@ Off by default. The extension can translate articles before sending them, for ex
    | OpenRouter | `https://openrouter.ai/api/v1` | yes |
    | Ollama | `http://<server>:11434/v1` | no |
 
-3. Optionally add a fallback model, which may belong to another service. Click **Test translation**.
+3. Optionally add a fallback model, which may belong to another service. Click **Check AI settings**: each model shows whether its address, key and name are right.
 4. Tick **Translate** for the feeds you need. Save.
 
 **The title and text of these articles are sent to that service**, which may charge for it. Links, @names and code are replaced with markers first and put back afterwards.

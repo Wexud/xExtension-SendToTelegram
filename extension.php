@@ -16,7 +16,7 @@ class SendToTelegramExtension extends Minz_Extension {
 	protected array $categories = [];
 	protected array $settings = [];
 	protected string $notice = '';
-	protected array $results = [];	// lines under the notice
+	protected array $checks = [];	// results of checking the models: class and text
 	protected array $typed = [];	// secrets from this request that are not saved yet
 	protected bool $error = false;
 	private static array $scheduled = [];
@@ -37,6 +37,7 @@ class SendToTelegramExtension extends Minz_Extension {
 				return $entry;
 			});
 		}
+		$this->addScript();
 		if (PHP_SAPI === 'cli') {
 			$this->registerHook('freshrss_user_maintenance', [$this, 'scheduleDelivery']);
 		} elseif (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
@@ -45,6 +46,12 @@ class SendToTelegramExtension extends Minz_Extension {
 			if ($controller === 'extension' || (!$instant && $controller === 'feed')) {
 				$this->scheduleDelivery();
 			}
+		}
+	}
+
+	private function addScript(): void {
+		if (Minz_Request::controllerName() === 'extension') {
+			Minz_View::appendScript($this->getFileUrl('script.js', 'js'));
 		}
 	}
 
@@ -211,8 +218,9 @@ class SendToTelegramExtension extends Minz_Extension {
 			return;
 		}
 		$this->settings = $config;	// Keep what was typed in the form, even if it is not saved
-		if ($action === 'translate') {
-			$this->testTranslation($translation);
+		if ($action === 'check') {
+			$this->error = false;
+			$this->checkModels($translation);
 			return;
 		}
 		if (!preg_match('/^[0-9]+:[A-Za-z0-9_-]+$/D', $token) || !preg_match('/^(?:-?[0-9]+|@[a-zA-Z0-9_]+)$/D', $chat)) {
@@ -280,12 +288,21 @@ class SendToTelegramExtension extends Minz_Extension {
 	// Both models may be empty while translation is off, but none may be filled in by half.
 	private static function validModels(array $translation): bool {
 		foreach ($translation['models'] as $model) {
-			if (($model['url'] === '') !== ($model['model'] === '') || ($model['url'] !== '' && !preg_match('~^https?://[^\s]+$~i', $model['url']))
-				|| !preg_match('/^[\x21-\x7e]*$/D', $model['key'])) {
+			if (($model['url'] !== '' || $model['model'] !== '') && self::modelProblem($model) !== '') {
 				return false;
 			}
 		}
 		return !$translation['enabled'] || self::usableModels($translation) !== [];
+	}
+
+	/** @return string what is wrong with the typed values themselves */
+	private static function modelProblem(array $model): string {
+		return match (true) {
+			!preg_match('~^https?://[^\s]+$~i', $model['url']) => 'no_address',
+			$model['model'] === '' => 'no_model',
+			!preg_match('/^[\x21-\x7e]*$/D', $model['key']) => 'key',
+			default => '',
+		};
 	}
 
 	private static function usableModels(array $translation): array {
@@ -313,27 +330,37 @@ class SendToTelegramExtension extends Minz_Extension {
 		return new Translator($models, $this->languages()[$language] ?? $language, $health);
 	}
 
-	private function testTranslation(array $translation): void {
-		$models = self::usableModels($translation);
-		if ($models === [] || !self::validModels($translation)) {
-			$this->notice = 'invalid_model';
-			return;
-		}
+	// One short request to each model shows whether its address, key and name are right.
+	private function checkModels(array $translation): void {
 		$sample = str_starts_with($this->language($translation), 'en')
 			? 'Сьогодні ціна Ethereum зросла на 5%. Подробиці від @ethereum: https://ethereum.org'
 			: 'The price of Ethereum rose 5% today. Details from @ethereum: https://ethereum.org';
-		$this->error = false;
-		foreach ($models as $i => $model) {
-			$translator = $this->translator($translation, [$model]);
-			$result = $translator->translate('', $sample);
-			if ($result === null) {
-				$this->error = true;
+		foreach ($translation['models'] as $i => $model) {
+			if ($i > 0 && $model['url'] === '' && $model['model'] === '') {
+				continue;	// The fallback model is optional
 			}
-			$this->results[] = _t('ext.sendtotelegram.model_' . $i) . ' (' . $model['model'] . '): '
-				. ($result === null ? '✗ ' . str_replace('model 1: ', '', implode('; ', $translator->errors))
-					: '✓ ' . html_entity_decode(strip_tags($result['html']), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+			$reason = self::modelProblem($model);
+			$details = '';
+			if ($reason === '') {
+				$translator = $this->translator($translation, [$model]);
+				$result = $translator->translate('', $sample);
+				if ($result !== null) {
+					$details = html_entity_decode(strip_tags($result['html']), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+				} else {
+					$reason = $translator->reason;
+					$details = preg_match('/HTTP \d+/', implode($translator->errors), $match) ? $match[0] : '';
+				}
+			}
+			$this->checks[$i] = [
+				'class' => match ($reason) {
+					'' => 'alert-success',
+					'limit', 'busy', 'answer' => 'alert-warn',	// Not a mistake in the settings
+					default => 'alert-error',
+				},
+				'text' => _t('ext.sendtotelegram.check_' . ($reason ?: 'ok'))
+					. ($details === '' ? '' : ($reason === '' ? ' ' . trim($details) : ' (' . $details . ')')),
+			];
 		}
-		$this->notice = $this->error ? 'translation_failed' : 'translation_works';
 	}
 
 	/** Messages of an article that was waiting for translation. */

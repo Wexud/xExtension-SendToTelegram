@@ -9,10 +9,12 @@
 ?>
 <form action="<?= _url('extension', 'configure', 'e', urlencode($this->getName())) ?>" method="post" data-auto-leave-validation="1">
 	<input type="hidden" name="_csrf" value="<?= FreshRSS_Auth::csrfToken() ?>" />
+	<?php /* FreshRSS adds slider=1 when the settings are opened over the list of extensions, and then hides them after
+		they are submitted. The last value wins: show them as a page, with the result at the top. */ ?>
+	<input type="hidden" name="slider" value="0" />
 	<button type="submit" name="stt_action" value="save" hidden></button><?php /* Enter saves instead of testing */ ?>
 	<?php if ($this->notice !== '') { ?>
-		<p role="status" class="alert <?= $this->error ? 'alert-error' : 'alert-success' ?>"><?= $label($this->notice) ?>
-			<?php foreach ($this->results as $line) { ?><br /><?= $plain($line) ?><?php } ?></p>
+		<p role="status" class="alert <?= $this->error ? 'alert-error' : 'alert-success' ?>"><?= $label($this->notice) ?></p>
 	<?php } ?>
 	<div class="form-group">
 		<label class="group-name" for="stt-token"><?= $label('bot_token') ?></label>
@@ -62,12 +64,17 @@
 				<label class="group-name" for="stt-model-<?= $i ?>"><?= $label('model_name') ?></label>
 				<div class="group-controls">
 					<input id="stt-model-<?= $i ?>" type="text" name="model_name_<?= $i ?>" value="<?= $plain($model['model']) ?>" />
+					<div class="stt-check" role="status"><?php if (isset($this->checks[$i])) { ?>
+						<p class="alert <?= $this->checks[$i]['class'] ?>"><?= $plain($this->checks[$i]['text']) ?></p>
+					<?php } ?></div>
 				</div>
 			</div>
 		<?php } ?>
 		<div class="form-group">
 			<div class="group-controls">
-				<button type="submit" class="btn" name="stt_action" value="translate" formnovalidate><?= $label('test_translation') ?></button>
+				<button type="submit" class="btn" name="stt_action" value="check" formnovalidate
+					data-wait="<?= $label('check_wait') ?>" data-error="<?= $label('check_failed') ?>"><?= $label('check') ?></button>
+				<p><small><?= $label('check_help') ?></small></p>
 			</div>
 		</div>
 	</fieldset>
