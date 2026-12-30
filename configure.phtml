@@ -1,48 +1,55 @@
 <?php
 	/** @var SendToTelegramExtension $this */
+	$escape = static fn(string $s): string => htmlspecialchars($s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false);
+	$label = static fn(string $key): string => _t('ext.sendtotelegram.' . $key);
+	$config = $this->settings;
 ?>
-
 <form action="<?= _url('extension', 'configure', 'e', urlencode($this->getName())) ?>" method="post" data-auto-leave-validation="1">
 	<input type="hidden" name="_csrf" value="<?= FreshRSS_Auth::csrfToken() ?>" />
-
+	<?php if ($this->notice !== '') { ?>
+		<p role="status" class="alert <?= $this->error ? 'alert-error' : 'alert-success' ?>"><?= $label($this->notice) ?></p>
+	<?php } ?>
 	<div class="form-group">
-		<label class="group-name" for="bot_token"><?= _t('ext.sendtotelegram.bot_token') ?></label>
+		<label class="group-name" for="stt-token"><?= $label('bot_token') ?></label>
 		<div class="group-controls">
-			<input type="text" id="bot_token" name="bot_token" value="<?= htmlspecialchars($this->getBotToken(), ENT_COMPAT, 'UTF-8') ?>" placeholder="123456789:AA..." />
+			<input id="stt-token" type="password" name="bot_token" autocomplete="new-password" <?= empty($config['token']) ? 'required' : '' ?> />
+			<?php if (!empty($config['token'])) { ?><small><?= $label('keep') ?></small><?php } ?>
 		</div>
-
-		<label class="group-name" for="chat_id"><?= _t('ext.sendtotelegram.chat_id') ?></label>
+		<label class="group-name" for="stt-chat"><?= $label('chat_id') ?></label>
 		<div class="group-controls">
-			<input type="text" id="chat_id" name="chat_id" value="<?= htmlspecialchars($this->getChatId(), ENT_COMPAT, 'UTF-8') ?>" placeholder="-1001234567890" />
-			<p><small><?= _t('ext.sendtotelegram.help') ?></small></p>
-		</div>
-
-		<label class="group-name" for="disable_web_page_preview"><?= _t('ext.sendtotelegram.disable_web_page_preview') ?></label>
-		<div class="group-controls">
-			<label>
-				<input type="checkbox" id="disable_web_page_preview" name="disable_web_page_preview" value="1" <?= $this->getDisableWebPagePreview() ? 'checked="checked"' : '' ?> />
-				<?= _t('ext.sendtotelegram.disable_web_page_preview_label') ?>
-			</label>
-			<p><small><?= _t('ext.sendtotelegram.disable_web_page_preview_help') ?></small></p>
-		</div>
-
-		<label class="group-name" for="filter"><?= _t('ext.sendtotelegram.filter') ?></label>
-		<div class="group-controls">
-			<input type="text" id="filter" name="filter" value="<?= htmlspecialchars($this->getFilter(), ENT_COMPAT, 'UTF-8') ?>" placeholder="*" />
-			<p><small><?= _t('ext.sendtotelegram.filter_help') ?></small></p>
-		</div>
-
-		<label class="group-name" for="exclude-filter"><?= _t('ext.sendtotelegram.exclude_filter') ?></label>
-		<div class="group-controls">
-			<input type="text" id="exclude-filter" name="exclude-filter" value="<?= htmlspecialchars($this->getExcludeFilter(), ENT_COMPAT, 'UTF-8') ?>" placeholder="" />
-			<p><small><?= _t('ext.sendtotelegram.exclude_filter_help') ?></small></p>
+			<input id="stt-chat" type="text" name="chat_id" value="<?= $escape($config['chat'] ?? '') ?>" required />
+			<label><input type="checkbox" name="disable_preview" value="1" <?= ($config['previewOff'] ?? true) ? 'checked' : '' ?> />
+				<?= $label('preview') ?></label>
 		</div>
 	</div>
-
+	<fieldset>
+		<legend><?= $label('sources') ?></legend>
+		<p><?= $label('help') ?></p>
+		<table class="table">
+			<thead><tr><th><?= $label('feed') ?></th><th><?= $label('send') ?></th><th><?= $label('images') ?></th></tr></thead>
+			<?php foreach ($this->categories as $category) {
+				if (!$category->feeds()) { continue; } ?>
+				<tbody>
+					<tr><th colspan="3" scope="rowgroup"><?= $escape($category->name()) ?></th></tr>
+					<?php foreach ($category->feeds() as $feed) {
+						$id = $feed->id();
+						$name = $escape($feed->name());
+						$rule = $config['feeds'][$id] ?? null;
+					?>
+						<tr>
+							<td><label for="stt-<?= $id ?>"><?= $name ?></label></td>
+							<td><input id="stt-<?= $id ?>" type="checkbox" name="feeds[]" value="<?= $id ?>" <?= $rule ? 'checked' : '' ?> /></td>
+							<td><input type="checkbox" name="images[]" value="<?= $id ?>" aria-label="<?= $label('images') ?> · <?= $name ?>" <?= !empty($rule['images']) ? 'checked' : '' ?> /></td>
+						</tr>
+					<?php } ?>
+				</tbody>
+			<?php } ?>
+		</table>
+	</fieldset>
+	<p><small><?= $label('worker') ?></small></p>
+	<input type="hidden" name="stt_complete" value="1" />
 	<div class="form-group form-actions">
-		<div class="group-controls">
-			<button type="submit" class="btn btn-important"><?= _t('gen.action.submit') ?></button>
-			<button type="reset" class="btn"><?= _t('gen.action.cancel') ?></button>
-		</div>
+		<button type="submit" class="btn btn-important" name="stt_action" value="save"><?= _t('gen.action.submit') ?></button>
+		<button type="submit" class="btn" name="stt_action" value="test"><?= $label('test') ?></button>
 	</div>
 </form>

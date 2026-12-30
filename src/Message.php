@@ -1,0 +1,170 @@
+<?php
+declare(strict_types=1);
+
+namespace SendToTelegram;
+
+use DOMDocument;
+use DOMElement;
+use DOMNode;
+
+final class Message {
+	private array $parts = [];
+	private string $buffer = '';
+	private int $length = 0;
+	private array $images = [];
+	private string $origin = '';
+	private int $breaks = 0;
+
+	private function __construct(string $baseUrl) {
+		if (preg_match('~^https?://[^/?#]+~i', $baseUrl, $match)) {
+			$this->origin = $match[0];
+		}
+	}
+
+	public static function build(string $feed, string $title, string $html, string $link, bool $images, string $baseUrl): array {
+		$m = new self($baseUrl);
+		$m->text(self::decode($feed), 'i');
+		$m->breaks = 1;
+		$m->text(self::decode($title), 'b');
+		$m->breaks = 2;
+		if ($html !== '') {
+			$doc = new DOMDocument();
+			$doc->loadHTML('<!doctype html><html><head><meta charset="utf-8"></head><body>' . $html . '</body></html>',
+				LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
+			$body = $doc->getElementsByTagName('body')->item(0);
+			if ($body !== null) {
+				$m->walk($body);
+			}
+		}
+		if (self::url(self::decode($link))) {
+			$m->breaks = 2;
+			$m->text(self::decode($link));
+		}
+		$m->flush();
+		if ($images) {
+			foreach (array_keys($m->images) as $url) {
+				$m->parts[] = ['photo' => $url];
+			}
+		}
+		return $m->parts;
+	}
+
+	private static function decode(string $s): string {
+		return html_entity_decode($s, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+	}
+
+	private static function url(string $url): bool {
+		return preg_match('~^https?://~i', $url) === 1 && filter_var($url, FILTER_VALIDATE_URL) !== false
+			&& parse_url($url, PHP_URL_USER) === null;
+	}
+
+	private function walk(DOMNode $node, string $style = '', string $href = ''): void {
+		if ($node->nodeType === XML_TEXT_NODE) {
+			$value = $node->nodeValue ?? '';
+			if ($style !== 'pre') {
+				$value = preg_replace('/\s+/u', ' ', $value) ?? $value;
+				if ($this->breaks > 0) {
+					$value = ltrim($value);
+				}
+			}
+			$this->text($value, $style, $href);
+			return;
+		}
+		if (!$node instanceof DOMElement) {
+			return;
+		}
+		$tag = strtolower($node->tagName);
+		if (in_array($tag, ['script','style','noscript','iframe','svg','template'], true)) {
+			return;
+		}
+		if ($tag === 'img') {
+			$url = trim($node->getAttribute('src'));
+			if (self::url($url)) {
+				$this->images[$url] = true;
+			}
+			return;
+		}
+		if ($tag === 'br') {
+			$this->breaks = min(2, $this->breaks + 1);
+			return;
+		}
+		$block = in_array($tag, ['div','p','li','ul','ol','blockquote','section','pre','tr','hr','h1','h2','h3','h4','h5','h6'], true);
+		if ($block) {
+			$this->breaks = max(1, $this->breaks);
+		}
+		if ($tag === 'li') {
+			$this->text('• ');
+		}
+		if ($tag === 'a') {
+			$url = trim($node->getAttribute('href'));
+			if (str_starts_with($url, '/') && !str_starts_with($url, '//')) {
+				$url = $this->origin . $url;
+			}
+			if (self::url($url)) {
+				$href = $url;
+			}
+		}
+		if ($style !== 'pre') {
+			$style = match ($tag) {
+				'strong','b','h1','h2','h3','h4','h5','h6','th' => 'b',
+				'em','i' => 'i',
+				'strike','del','s' => 's',
+				'pre','code','u' => $tag,
+				default => $style,
+			};
+		}
+		foreach ($node->childNodes as $child) {
+			$this->walk($child, $style, $href);
+		}
+		if ($block) {
+			$this->breaks = max($this->breaks, $tag === 'p' ? 2 : 1);
+		} elseif ($tag === 'td' || $tag === 'th') {
+			$this->text('  ');
+		}
+	}
+
+	// Split visible text before escaping it. Reopen formatting for every chunk.
+	private function text(string $text, string $style = '', string $href = ''): void {
+		if ($text === '') {
+			return;
+		}
+		$piece = '';
+		if ($this->buffer !== '') {
+			$piece = str_repeat("\n", $this->breaks);
+			$this->length += $this->breaks;
+		}
+		$this->breaks = 0;
+		foreach (mb_str_split($text, 1, 'UTF-8') as $char) {
+			$width = strlen($char) === 4 ? 2 : 1;
+			if ($this->length + $width > 4096) {
+				$this->append($piece, $style, $href);
+				$this->flush();
+				$piece = '';
+			}
+			$piece .= $char;
+			$this->length += $width;
+		}
+		$this->append($piece, $style, $href);
+	}
+
+	private function append(string $piece, string $style, string $href): void {
+		if ($piece === '') {
+			return;
+		}
+		$value = htmlspecialchars($piece, ENT_NOQUOTES | ENT_SUBSTITUTE, 'UTF-8');
+		if ($href !== '') {
+			$value = '<a href="' . htmlspecialchars($href, ENT_COMPAT, 'UTF-8') . '">' . $value . '</a>';
+		} elseif ($style !== '') {
+			$value = "<$style>$value</$style>";
+		}
+		$this->buffer .= $value;
+	}
+
+	private function flush(): void {
+		if (trim(strip_tags($this->buffer)) !== '') {
+			$this->parts[] = ['text' => $this->buffer, 'parse_mode' => 'HTML'];
+		}
+		$this->buffer = '';
+		$this->length = 0;
+	}
+}
