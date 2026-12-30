@@ -14,6 +14,7 @@ if (!is_file($root . '/cli/_cli.php') || $argc !== 2 || !str_starts_with($argv[1
 
 require $root . '/cli/_cli.php';
 cliInitUser(substr($argv[1], 7));
+Minz_Translate::reset(FreshRSS_Context::userConf()->language);	// FreshRSS uses English in CLI
 $name = 'Send To Telegram';
 $extension = Minz_ExtensionManager::findExtension($name);
 if (!$extension instanceof SendToTelegramExtension || !Minz_ExtensionManager::isExtensionEnabled($name)) {

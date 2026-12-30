@@ -8,6 +8,8 @@ use DOMElement;
 use DOMNode;
 
 final class Message {
+	public const SKIPPED = ['script','style','noscript','iframe','svg','template'];
+	public const BLOCKS = ['div','p','li','ul','ol','blockquote','section','pre','tr','hr','h1','h2','h3','h4','h5','h6'];
 	private array $parts = [];
 	private string $buffer = '';
 	private int $length = 0;
@@ -146,14 +148,14 @@ final class Message {
 		return $feed === '' ? $text : '<i>' . $escape($feed) . "</i>\n" . $text;
 	}
 
-	private static function parse(string $html): DOMDocument {
+	public static function parse(string $html): DOMDocument {
 		$doc = new DOMDocument();
 		$doc->loadHTML('<!doctype html><html><head><meta charset="utf-8"></head><body>' . $html . '</body></html>',
 			LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
 		return $doc;
 	}
 
-	private static function decode(string $s): string {
+	public static function decode(string $s): string {
 		return html_entity_decode($s, ENT_QUOTES | ENT_HTML5, 'UTF-8');
 	}
 
@@ -178,7 +180,7 @@ final class Message {
 			return;
 		}
 		$tag = strtolower($node->tagName);
-		if (in_array($tag, ['script','style','noscript','iframe','svg','template'], true)) {
+		if (in_array($tag, self::SKIPPED, true)) {
 			return;
 		}
 		if ($tag === 'img') {
@@ -192,7 +194,7 @@ final class Message {
 			$this->breaks = min(2, $this->breaks + 1);
 			return;
 		}
-		$block = in_array($tag, ['div','p','li','ul','ol','blockquote','section','pre','tr','hr','h1','h2','h3','h4','h5','h6'], true);
+		$block = in_array($tag, self::BLOCKS, true);
 		if ($block) {
 			// Set headings off with an empty line
 			$this->breaks = max(preg_match('/^h[1-6]$/', $tag) ? 2 : 1, $this->breaks);

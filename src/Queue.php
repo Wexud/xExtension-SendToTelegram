@@ -14,6 +14,7 @@ final class Queue {
 			CREATE TABLE IF NOT EXISTS jobs (id INTEGER PRIMARY KEY, feed INTEGER, entry INTEGER, part INTEGER,
 				payload TEXT, photo INTEGER, attempts INTEGER DEFAULT 0, UNIQUE(feed, entry, part));
 			CREATE TABLE IF NOT EXISTS throttle (id INTEGER PRIMARY KEY, until_at INTEGER);
+			CREATE TABLE IF NOT EXISTS models (id TEXT PRIMARY KEY, failures INTEGER, until_at INTEGER);
 			INSERT OR IGNORE INTO throttle VALUES (1, 0)');
 	}
 
@@ -59,16 +60,43 @@ final class Queue {
 		try {
 			$updated = $this->run('UPDATE feeds SET cursor=? WHERE id=? AND cursor<?', [$entry, $feed, $entry]);
 			if ($updated->rowCount() === 1) {
-				foreach ($parts as $index => $part) {
-					$this->run('INSERT INTO jobs(feed,entry,part,payload,photo) VALUES (?,?,?,?,?)',
-						[$feed, $entry, $index, json_encode($part, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), (int)isset($part['photo'])]);
-				}
+				$this->insert($feed, $entry, $parts);
 			}
 			$this->db->commit();
 		} catch (\Throwable $e) {
 			$this->db->rollBack();
 			throw $e;
 		}
+	}
+
+	private function insert(int $feed, int $entry, array $parts): void {
+		foreach ($parts as $index => $part) {
+			$this->run('INSERT INTO jobs(feed,entry,part,payload,photo) VALUES (?,?,?,?,?)',
+				[$feed, $entry, $index, json_encode($part, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), (int)isset($part['photo'])]);
+		}
+	}
+
+	// Store the ready messages, so that a retry after a Telegram failure does not translate again.
+	private function expand(array $job, array $parts): void {
+		$this->db->beginTransaction();
+		try {
+			$this->run('DELETE FROM jobs WHERE id=?', [$job['id']]);
+			$this->insert((int)$job['feed'], (int)$job['entry'], $parts);
+			$this->db->commit();
+		} catch (\Throwable $e) {
+			$this->db->rollBack();
+			throw $e;
+		}
+	}
+
+	/** @return array{failures:int,until:int} state of a translation model */
+	public function health(string $model): array {
+		$row = $this->run('SELECT failures, until_at FROM models WHERE id=?', [$model])->fetch(PDO::FETCH_ASSOC);
+		return ['failures' => (int)($row['failures'] ?? 0), 'until' => (int)($row['until_at'] ?? 0)];
+	}
+
+	public function setHealth(string $model, int $failures, int $until): void {
+		$this->run('INSERT OR REPLACE INTO models VALUES (?, ?, ?)', [$model, $failures, $until]);
 	}
 
 	public function pending(): int {
@@ -80,7 +108,8 @@ final class Queue {
 	}
 
 	// Caller holds the per-user lock. Commit each acknowledged part before requesting the next one.
-	public function deliver(callable $send, int $now): string {
+	// $prepare turns an article that waits for translation into messages.
+	public function deliver(callable $send, int $now, ?callable $prepare = null): string {
 		if ((int)$this->db->query('SELECT until_at FROM throttle')->fetchColumn() > $now) {
 			return 'waiting';
 		}
@@ -89,6 +118,10 @@ final class Queue {
 			return 'empty';
 		}
 		$part = json_decode($job['payload'], true, 512, JSON_THROW_ON_ERROR);
+		if (isset($part['article']) && $prepare !== null) {
+			$this->expand($job, $prepare((int)$job['feed'], $part['article']));
+			return 'prepared';
+		}
 		$response = $send($part);
 		if ($response['ok']) {
 			$this->run('DELETE FROM jobs WHERE id=?', [$job['id']]);

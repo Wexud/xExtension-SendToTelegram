@@ -5,6 +5,7 @@ Get new [FreshRSS](https://freshrss.org) articles in Telegram within seconds aft
 - **Choose what to send**: feed by feed, with or without images
 - **Full text**: formatted, with long articles split into several messages
 - **AI digests**: works with [Daily Digest](https://github.com/stdAri/xExtension-DailyDigest), with an optional compact view
+- **Translation**: optional, feed by feed, with the AI service you choose
 - **Reliable**: a queue with automatic retries when Telegram is unavailable
 - **Unobtrusive**: sends no old articles and never changes their read status
 
@@ -73,6 +74,27 @@ Example of a compact digest in Telegram (made-up news):
 
 Without the compact view, a digest also contains links to your FreshRSS. Set `base_url` in the FreshRSS configuration to an address that opens on your phone.
 
+## AI translation
+
+Off by default. The extension can translate articles before sending them, for example English posts into Ukrainian. Articles in FreshRSS stay as they are.
+
+1. In the settings, turn on **AI translation** and choose the language.
+2. Enter the API address, key and model name of any service compatible with the OpenAI API:
+
+   | Service | API address | Key |
+   |---|---|---|
+   | Google Gemini | `https://generativelanguage.googleapis.com/v1beta/openai` | yes |
+   | OpenAI | `https://api.openai.com/v1` | yes |
+   | OpenRouter | `https://openrouter.ai/api/v1` | yes |
+   | Ollama | `http://<server>:11434/v1` | no |
+
+3. Optionally add a fallback model, which may belong to another service. Click **Test translation**.
+4. Tick **Translate** for the feeds you need. Save.
+
+**The title and text of these articles are sent to that service**, which may charge for it. Links, @names and code are replaced with markers first and put back afterwards.
+
+If both models fail, the original is sent and marked "not translated". Each model has 20 seconds to answer; after 3 failures in a row it is skipped for 5 minutes. Articles already in the chosen language stay unchanged. Daily Digest is never translated: set its language in its own settings.
+
 ## Troubleshooting
 
 | Problem | What to check |
@@ -80,12 +102,13 @@ Without the compact view, a digest also contains links to your FreshRSS. Set `ba
 | Test message fails | Token, chat ID, and that you pressed **Start** or added the bot to the chat |
 | Test works, articles do not arrive | The feed is ticked and saved, automatic refresh runs, and the article is new and unread |
 | A link arrives instead of a picture | Telegram could not download the picture from its site |
+| An article is marked "not translated" | The FreshRSS log shows the reason for each model: `HTTP 401` wrong key, `HTTP 404` wrong address or model, `HTTP 429` limit reached, `timeout`, `links or markup lost` |
 | An article arrives twice | Rare: Telegram accepted it, but its reply was lost |
 
 Errors appear in the FreshRSS log as `Send To Telegram: retry-…`:
 `0` no answer from Telegram, `401` wrong token, `403` bot blocked or removed from the chat, `429` too many messages. Delivery resumes by itself.
 
-Unticking a feed discards its unsent messages. Changing the token or chat ID, or re-enabling the extension, discards all of them. The token and the queue are stored in the FreshRSS `data` folder, so keep it private.
+Unticking a feed discards its unsent messages. Changing the token or chat ID, or re-enabling the extension, discards all of them. The token, the API keys and the queue are stored in the FreshRSS `data` folder, so keep it private.
 
 ## Credits
 

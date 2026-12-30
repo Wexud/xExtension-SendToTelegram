@@ -4,15 +4,20 @@ declare(strict_types=1);
 use SendToTelegram\Message;
 use SendToTelegram\Queue;
 use SendToTelegram\Telegram;
+use SendToTelegram\Translator;
 
 require_once __DIR__ . '/src/Message.php';
 require_once __DIR__ . '/src/Queue.php';
 require_once __DIR__ . '/src/Telegram.php';
+require_once __DIR__ . '/src/Markup.php';
+require_once __DIR__ . '/src/Translator.php';
 
 class SendToTelegramExtension extends Minz_Extension {
 	protected array $categories = [];
 	protected array $settings = [];
 	protected string $notice = '';
+	protected array $results = [];	// lines under the notice
+	protected array $typed = [];	// secrets from this request that are not saved yet
 	protected bool $error = false;
 	private static array $scheduled = [];
 	private const MAX_RUN = 600;	// seconds of continuous delivery
@@ -172,15 +177,44 @@ class SendToTelegramExtension extends Minz_Extension {
 			return;
 		}
 
+		$saved = $this->settings;
 		$token = Minz_Request::paramString('bot_token');
+		$this->typed['token'] = $token;
 		if ($token === '') {
-			$token = $this->settings['token'] ?? '';
+			$token = $saved['token'] ?? '';
 		}
 		$chat = Minz_Request::paramString('chat_id');
 		$previewOff = Minz_Request::paramString('disable_preview') === '1';
 		$compactDigest = Minz_Request::paramString('compact_digest') === '1';
+		$translation = $this->postedTranslation($saved['translation']['models'] ?? []);
+		$selected = array_flip(Minz_Request::paramArrayInt('feeds'));
+		$images = array_flip(Minz_Request::paramArrayInt('images'));
+		$translate = array_flip(Minz_Request::paramArrayInt('translate'));
+		$feeds = [];
+		$now = uTimeString();
+		$sameDestination = ($saved['chat'] ?? '') === $chat && ($saved['token'] ?? '') === $token;
+		foreach ($this->subscriptions() as $id => $name) {
+			if (isset($selected[$id])) {
+				$feeds[$id] = [
+					'images' => isset($images[$id]),
+					'translate' => isset($translate[$id]),
+					'since' => $sameDestination ? ($saved['feeds'][$id]['since'] ?? $now) : $now,
+				];
+			}
+		}
+		$config = compact('token', 'chat', 'previewOff', 'compactDigest', 'translation', 'feeds');
+
 		$action = Minz_Request::paramString('stt_action');
 		$this->error = true;
+		if (Minz_Request::paramString('stt_complete') !== '1') {
+			$this->notice = 'incomplete';
+			return;
+		}
+		$this->settings = $config;	// Keep what was typed in the form, even if it is not saved
+		if ($action === 'translate') {
+			$this->testTranslation($translation);
+			return;
+		}
 		if (!preg_match('/^[0-9]+:[A-Za-z0-9_-]+$/D', $token) || !preg_match('/^(?:-?[0-9]+|@[a-zA-Z0-9_]+)$/D', $chat)) {
 			$this->notice = 'invalid';
 			return;
@@ -192,22 +226,13 @@ class SendToTelegramExtension extends Minz_Extension {
 			$this->notice = $this->error ? 'failed' : 'sent';
 			return;
 		}
-		if ($action !== 'save' || Minz_Request::paramString('stt_complete') !== '1') {
+		if ($action !== 'save') {
 			$this->notice = 'incomplete';
 			return;
 		}
-		$selected = array_flip(Minz_Request::paramArrayInt('feeds'));
-		$images = array_flip(Minz_Request::paramArrayInt('images'));
-		$feeds = [];
-		$now = uTimeString();
-		$sameDestination = ($this->settings['chat'] ?? '') === $chat && ($this->settings['token'] ?? '') === $token;
-		foreach ($this->subscriptions() as $id => $name) {
-			if (isset($selected[$id])) {
-				$feeds[$id] = [
-					'images' => isset($images[$id]),
-					'since' => $sameDestination ? ($this->settings['feeds'][$id]['since'] ?? $now) : $now,
-				];
-			}
+		if (!self::validModels($translation)) {
+			$this->notice = 'invalid_model';
+			return;
 		}
 
 		try {
@@ -217,9 +242,8 @@ class SendToTelegramExtension extends Minz_Extension {
 				return;
 			}
 			$queue = $this->queue();
-			$config = compact('token', 'chat', 'previewOff', 'compactDigest', 'feeds');
 			$this->setUserConfigurationValue('delivery', $config);
-			$this->settings = $config;
+			$this->typed = [];
 			$queue->sync($feeds);
 			$this->error = false;
 			$this->notice = 'saved';
@@ -232,7 +256,110 @@ class SendToTelegramExtension extends Minz_Extension {
 		}
 	}
 
-	// Only the independent CLI worker contacts Telegram for delivery.
+	/** @param array<array{url:string,key:string,model:string}> $saved */
+	private function postedTranslation(array $saved): array {
+		$models = [];
+		foreach ([0, 1] as $i) {
+			$url = Minz_Request::paramString('model_url_' . $i, true);
+			$key = Minz_Request::paramString('model_key_' . $i, true);
+			$this->typed['key' . $i] = $key;
+			// Never send a saved key to another address
+			if ($key === '' && $url !== '' && $url === ($saved[$i]['url'] ?? '')) {
+				$key = $saved[$i]['key'];
+			}
+			$models[$i] = ['url' => $url, 'key' => $key, 'model' => Minz_Request::paramString('model_name_' . $i, true)];
+		}
+		$language = Minz_Request::paramString('language', true);
+		return [
+			'enabled' => Minz_Request::paramString('translation') === '1',
+			'language' => isset($this->languages()[$language]) ? $language : '',
+			'models' => $models,
+		];
+	}
+
+	// Both models may be empty while translation is off, but none may be filled in by half.
+	private static function validModels(array $translation): bool {
+		foreach ($translation['models'] as $model) {
+			if (($model['url'] === '') !== ($model['model'] === '') || ($model['url'] !== '' && !preg_match('~^https?://[^\s]+$~i', $model['url']))
+				|| !preg_match('/^[\x21-\x7e]*$/D', $model['key'])) {
+				return false;
+			}
+		}
+		return !$translation['enabled'] || self::usableModels($translation) !== [];
+	}
+
+	private static function usableModels(array $translation): array {
+		return array_filter($translation['models'] ?? [], static fn(array $model): bool => $model['url'] !== '' && $model['model'] !== '');
+	}
+
+	/** @return array<string,string> code => native name */
+	protected function languages(): array {
+		$languages = [];
+		foreach (Minz_Translate::availableLanguages() as $code) {
+			$name = _t('gen.lang.' . $code);
+			if ($name !== 'gen.lang.' . $code) {
+				$languages[$code] = $name;
+			}
+		}
+		return $languages;
+	}
+
+	protected function language(array $translation): string {
+		return ($translation['language'] ?? '') ?: FreshRSS_Context::userConf()->language;
+	}
+
+	private function translator(array $translation, array $models, ?Queue $health = null): Translator {
+		$language = $this->language($translation);
+		return new Translator($models, $this->languages()[$language] ?? $language, $health);
+	}
+
+	private function testTranslation(array $translation): void {
+		$models = self::usableModels($translation);
+		if ($models === [] || !self::validModels($translation)) {
+			$this->notice = 'invalid_model';
+			return;
+		}
+		$sample = str_starts_with($this->language($translation), 'en')
+			? 'Сьогодні ціна Ethereum зросла на 5%. Подробиці від @ethereum: https://ethereum.org'
+			: 'The price of Ethereum rose 5% today. Details from @ethereum: https://ethereum.org';
+		$this->error = false;
+		foreach ($models as $i => $model) {
+			$translator = $this->translator($translation, [$model]);
+			$result = $translator->translate('', $sample);
+			if ($result === null) {
+				$this->error = true;
+			}
+			$this->results[] = _t('ext.sendtotelegram.model_' . $i) . ' (' . $model['model'] . '): '
+				. ($result === null ? '✗ ' . str_replace('model 1: ', '', implode('; ', $translator->errors))
+					: '✓ ' . html_entity_decode(strip_tags($result['html']), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+		}
+		$this->notice = $this->error ? 'translation_failed' : 'translation_works';
+	}
+
+	/** Messages of an article that was waiting for translation. */
+	private function prepare(array $article, string $feed, bool $images, ?Translator $translator): array {
+		$title = $article['title'];
+		$html = $article['html'];
+		$photos = $images ? array_filter(Message::build('', '', $html, '', true, ''), static fn(array $part): bool => isset($part['photo'])) : [];
+		if ($translator !== null) {
+			try {
+				$result = $translator->translate($title, $html);
+				$errors = implode(', ', $translator->errors);
+			} catch (Throwable $e) {
+				$result = null;
+				$errors = get_class($e);
+			}
+			if ($result !== null) {
+				['title' => $title, 'html' => $html] = $result;
+			} else {
+				Minz_Log::warning('Send To Telegram: article sent without translation (' . $errors . ')');
+				$feed .= ' · ' . _t('ext.sendtotelegram.untranslated');
+			}
+		}
+		return array_merge(Message::build($feed, $title, $html, $article['link'], false, $article['base']), array_values($photos));
+	}
+
+	// Only the independent CLI worker contacts Telegram and translation services for delivery.
 	public function processQueue(?callable $send = null): string {
 		// One worker delivers and at most one waits for it. The waiting one scans again,
 		// so entries that arrive during a delivery are never left until the next refresh.
@@ -252,10 +379,15 @@ class SendToTelegramExtension extends Minz_Extension {
 			$queue = $this->queue();
 			$queue->sync($config['feeds']);
 			$send ??= new Telegram($config['token'], $config['chat'], $config['previewOff']);
+			$translation = $config['translation'] ?? [];
+			$models = empty($translation['enabled']) ? [] : self::usableModels($translation);
+			$translator = $models === [] ? null : $this->translator($translation, $models, $queue);
+			$prepare = fn(int $id, array $article): array => $this->prepare($article, $names[$id] ?? '',
+				$config['feeds'][$id]['images'], empty($config['feeds'][$id]['translate']) ? null : $translator);
 			$deadline = time() + self::MAX_RUN;
 			while (true) {
 				$found = $this->scan($queue, array_intersect_key($config['feeds'], $names), $names,
-					!empty($config['compactDigest']));
+					!empty($config['compactDigest']), $translator !== null);
 				if ($found === 0 && $queue->pending() === 0) {
 					return 'empty';
 				}
@@ -263,7 +395,10 @@ class SendToTelegramExtension extends Minz_Extension {
 					if (time() >= $deadline) {
 						return 'pending';
 					}
-					$status = $queue->deliver($send, time());
+					$status = $queue->deliver($send, time(), $prepare);
+					if ($status === 'prepared') {
+						continue;
+					}
 					if ($status !== 'sent' && $status !== 'fallback') {
 						return $status;
 					}
@@ -275,7 +410,7 @@ class SendToTelegramExtension extends Minz_Extension {
 		}
 	}
 
-	private function scan(Queue $queue, array $feeds, array $names, bool $compact): int {
+	private function scan(Queue $queue, array $feeds, array $names, bool $compact, bool $translate): int {
 		$dao = FreshRSS_Factory::createEntryDao();
 		$base = (string)FreshRSS_Context::systemConf()->base_url;
 		$found = 0;
@@ -290,6 +425,13 @@ class SendToTelegramExtension extends Minz_Extension {
 				$digest = str_starts_with($entry->guid(), 'daily-digest-');
 				$short = $digest && $compact;
 				$content = $entry->content($feed['images']);
+				if ($translate && !$digest && !$entry->isRead() && !empty($feed['translate'])) {
+					// Translated right before sending
+					$queue->enqueue($id, (int)$entry->id(), [['article' => ['title' => $entry->title(), 'html' => $content,
+						'link' => $entry->link(), 'base' => $base]]]);
+					$found++;
+					continue;
+				}
 				$parts = $entry->isRead() ? [] : Message::build($short ? '' : $names[$id], $entry->title(),
 					$short ? Message::compactDigest($content) : $content, $entry->link(), $feed['images'], $base);
 				if ($parts !== [] && $digest && $feed['images']) {

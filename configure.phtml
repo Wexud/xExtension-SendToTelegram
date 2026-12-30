@@ -3,16 +3,21 @@
 	$escape = static fn(string $s): string => htmlspecialchars($s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false);
 	$label = static fn(string $key): string => _t('ext.sendtotelegram.' . $key);
 	$config = $this->settings;
+	$plain = static fn(string $s): string => htmlspecialchars($s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+	$translation = $config['translation'] ?? [];
+	$language = $this->language($translation);
 ?>
 <form action="<?= _url('extension', 'configure', 'e', urlencode($this->getName())) ?>" method="post" data-auto-leave-validation="1">
 	<input type="hidden" name="_csrf" value="<?= FreshRSS_Auth::csrfToken() ?>" />
+	<button type="submit" name="stt_action" value="save" hidden></button><?php /* Enter saves instead of testing */ ?>
 	<?php if ($this->notice !== '') { ?>
-		<p role="status" class="alert <?= $this->error ? 'alert-error' : 'alert-success' ?>"><?= $label($this->notice) ?></p>
+		<p role="status" class="alert <?= $this->error ? 'alert-error' : 'alert-success' ?>"><?= $label($this->notice) ?>
+			<?php foreach ($this->results as $line) { ?><br /><?= $plain($line) ?><?php } ?></p>
 	<?php } ?>
 	<div class="form-group">
 		<label class="group-name" for="stt-token"><?= $label('bot_token') ?></label>
 		<div class="group-controls">
-			<input id="stt-token" type="password" name="bot_token" autocomplete="new-password" <?= empty($config['token']) ? 'required' : '' ?> />
+			<input id="stt-token" type="password" name="bot_token" autocomplete="new-password" value="<?= $escape($this->typed['token'] ?? '') ?>" <?= empty($config['token']) ? 'required' : '' ?> />
 			<?php if (!empty($config['token'])) { ?><small><?= $label('keep') ?></small><?php } ?>
 		</div>
 		<label class="group-name" for="stt-chat"><?= $label('chat_id') ?></label>
@@ -25,14 +30,56 @@
 		</div>
 	</div>
 	<fieldset>
+		<legend><?= $label('translation') ?></legend>
+		<div class="form-group">
+			<div class="group-controls">
+				<label><input type="checkbox" name="translation" value="1" <?= !empty($translation['enabled']) ? 'checked' : '' ?> />
+					<?= $label('translation_on') ?></label>
+				<p><small><?= $label('translation_help') ?></small></p>
+			</div>
+			<label class="group-name" for="stt-language"><?= $label('language') ?></label>
+			<div class="group-controls">
+				<select id="stt-language" name="language">
+					<?php foreach ($this->languages() as $code => $name) { ?>
+						<option value="<?= $plain($code) ?>" <?= $code === $language ? 'selected' : '' ?>><?= $plain($name) ?></option>
+					<?php } ?>
+				</select>
+			</div>
+		</div>
+		<?php foreach ([0, 1] as $i) {
+			$model = $translation['models'][$i] ?? ['url' => '', 'key' => '', 'model' => '']; ?>
+			<div class="form-group">
+				<h3><?= $label('model_' . $i) ?></h3>
+				<label class="group-name" for="stt-url-<?= $i ?>"><?= $label('model_url') ?></label>
+				<div class="group-controls">
+					<input id="stt-url-<?= $i ?>" type="url" name="model_url_<?= $i ?>" class="long" value="<?= $plain($model['url']) ?>" />
+				</div>
+				<label class="group-name" for="stt-key-<?= $i ?>"><?= $label('model_key') ?></label>
+				<div class="group-controls">
+					<input id="stt-key-<?= $i ?>" type="password" name="model_key_<?= $i ?>" autocomplete="new-password" value="<?= $plain($this->typed['key' . $i] ?? '') ?>" />
+					<small><?= $label($model['key'] !== '' ? 'keep_key' : 'no_key') ?></small>
+				</div>
+				<label class="group-name" for="stt-model-<?= $i ?>"><?= $label('model_name') ?></label>
+				<div class="group-controls">
+					<input id="stt-model-<?= $i ?>" type="text" name="model_name_<?= $i ?>" value="<?= $plain($model['model']) ?>" />
+				</div>
+			</div>
+		<?php } ?>
+		<div class="form-group">
+			<div class="group-controls">
+				<button type="submit" class="btn" name="stt_action" value="translate" formnovalidate><?= $label('test_translation') ?></button>
+			</div>
+		</div>
+	</fieldset>
+	<fieldset>
 		<legend><?= $label('sources') ?></legend>
 		<p><?= $label('help') ?></p>
 		<table class="table">
-			<thead><tr><th><?= $label('feed') ?></th><th><?= $label('send') ?></th><th><?= $label('images') ?></th></tr></thead>
+			<thead><tr><th><?= $label('feed') ?></th><th><?= $label('send') ?></th><th><?= $label('images') ?></th><th><?= $label('translate') ?></th></tr></thead>
 			<?php foreach ($this->categories as $category) {
 				if (!$category->feeds()) { continue; } ?>
 				<tbody>
-					<tr><th colspan="3" scope="rowgroup"><?= $escape($category->name()) ?></th></tr>
+					<tr><th colspan="4" scope="rowgroup"><?= $escape($category->name()) ?></th></tr>
 					<?php foreach ($category->feeds() as $feed) {
 						$id = $feed->id();
 						$name = $escape($feed->name());
@@ -42,6 +89,7 @@
 							<td><label for="stt-<?= $id ?>"><?= $name ?></label></td>
 							<td><input id="stt-<?= $id ?>" type="checkbox" name="feeds[]" value="<?= $id ?>" <?= $rule ? 'checked' : '' ?> /></td>
 							<td><input type="checkbox" name="images[]" value="<?= $id ?>" aria-label="<?= $label('images') ?> · <?= $name ?>" <?= !empty($rule['images']) ? 'checked' : '' ?> /></td>
+							<td><input type="checkbox" name="translate[]" value="<?= $id ?>" aria-label="<?= $label('translate') ?> · <?= $name ?>" <?= !empty($rule['translate']) ? 'checked' : '' ?> /></td>
 						</tr>
 					<?php } ?>
 				</tbody>

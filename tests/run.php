@@ -8,9 +8,13 @@ if (PHP_SAPI !== 'cli') {
 
 require_once dirname(__DIR__) . '/src/Message.php';
 require_once dirname(__DIR__) . '/src/Queue.php';
+require_once dirname(__DIR__) . '/src/Markup.php';
+require_once dirname(__DIR__) . '/src/Translator.php';
 
+use SendToTelegram\Markup;
 use SendToTelegram\Message;
 use SendToTelegram\Queue;
+use SendToTelegram\Translator;
 
 function check(bool $ok, string $name): void {
 	if (!$ok) {
@@ -58,6 +62,23 @@ check(Message::build('', 'T', $list, '', false, '')[0]['text'] === "<b>T</b><b>\
 check(Message::compactDigest('<p>Not a digest</p>') === '<p>Not a digest</p>', 'compact mode ignores other content');
 $same = '<img src="https://pbs.twimg.com/media/Ab-1.jpg"><img src="https://pbs.twimg.com/media/Ab-1?format=jpg&amp;name=orig">';
 check(count(Message::build('F', 'T', $same, '', true, '')) === 2, 'one photo per Twitter picture');
+
+$post = '<p>New <b>market</b> by @boros_fi: <a href="https://x.com/a?b=1&amp;c=2">read more</a> <a href="https://x.com/h">#ETH</a></p>'
+	. '<ul><li><p>One &lt; two</p></li></ul><pre>x = 1</pre><img src="https://example.org/p.jpg">https://boros.fi/x.';
+$markup = new Markup('Hello @boros_fi &amp; co', $post);
+check($markup->chunks === ["<h1>Hello [[1]] &amp; co</h1>\n<p>New <b>market</b> by [[2]]: <a id=\"1\">read more</a> [[3]]</p>\n<li>One &lt; two</li>\n"
+	. "<div>[[4]]</div>\n<div>[[5]].</div>"], 'model sees no addresses or names');
+$answer = "```html\n<h1>Привіт, [[1]] і Ко</h1>\n<p>Новий <b>ринок</b> від [[2]]: <a id=\"1\">читати далі</a> [[3]]</p>\n<li>Один &lt; два</li>\n<div>[[4]]</div>\n<div>[[5]].</div>\n```";
+$result = $markup->restore(0, $answer);
+check(Message::build('F', $result['title'], $result['html'], '', false, '')[0]['text'] === "<i>F</i><b>\nПривіт, @boros_fi і Ко</b>\n\n"
+	. "Новий <b>ринок</b> від @boros_fi: <a href=\"https://x.com/a?b=1&amp;c=2\">читати далі</a> <a href=\"https://x.com/h\">#ETH</a>\n\n• Один &lt; два<pre>\nx = 1</pre>\nhttps://boros.fi/x.",
+	'translation gets its links and names back');
+check($markup->restore(0, str_replace('[[3]]', '', $answer)) === null && $markup->restore(0, str_replace('id="1"', '', $answer)) === null
+	&& $markup->restore(0, $answer . '[[5]]') === null && $markup->restore(0, $answer . ' https://evil.example') === null
+	&& $markup->restore(0, 'Done') === null, 'reject an answer with lost or invented links');
+$same = $markup->restore(0, ' [[same]] ');
+check($same['title'] === 'Hello @boros_fi & co' && str_contains($same['html'], 'href="https://x.com/h"'), 'same language');
+check(count((new Markup('', str_repeat('<p>' . str_repeat('word ', 500) . '</p>', 5)))->chunks) === 3, 'long article in several requests');
 
 $file = tempnam(sys_get_temp_dir(), 'stt');
 try {
@@ -127,6 +148,35 @@ try {
 	$network = static fn(array $p): array => ['ok' => false, 'code' => 0, 'delay' => 0];
 	check($q->deliver($network, 303) === 'retry-0' && $q->retryAt() === 333 && $q->deliver($record, 332) === 'waiting'
 		&& $q->deliver($record, 333) === 'sent', 'timeout and backoff');
+
+	$q->enqueue(6, $start + 15, [['article' => ['n' => 1]]]);
+	$prepared = 0;
+	$prepare = static function (int $feed, array $article) use (&$prepared, $parts): array {
+		$prepared++;
+		return $feed === 6 && $article === ['n' => 1] ? $parts : [];
+	};
+	check($q->deliver($record, 400, $prepare) === 'prepared' && $q->pending() === 2, 'translation is stored in the queue');
+	$q->deliver($network, 400, $prepare);
+	$delivered = [];
+	$q->deliver($record, 500, $prepare);
+	$q->deliver($record, 500, $prepare);
+	check($delivered === $parts && $prepared === 1, 'a retry does not translate again');
+
+	$calls = [];
+	$models = [['url' => 'a', 'key' => '', 'model' => 'm'], ['url' => 'b', 'key' => '', 'model' => 'm']];
+	$ask = static function (array $model, string $system, string $text) use (&$calls): array {
+		$calls[] = $model['url'];
+		return $model['url'] === 'a' ? ['error' => 'HTTP 429'] : ['text' => str_replace('Hi', 'Привіт', $text)];
+	};
+	$t = new Translator($models, 'Українська', $q, $ask);
+	for ($i = 0; $i < 4; $i++) {
+		check($t->translate('Hi', '<p>Hi</p>') === ['title' => 'Привіт', 'html' => "\n<p>Привіт</p>"], 'fallback model');
+	}
+	check($calls === ['a', 'b', 'a', 'b', 'a', 'b', 'b'] && $t->errors === ['model 1: paused'], 'pause a failing model');
+	$calls = [];
+	check($t->translate('$1,234', '') === ['title' => '$1,234', 'html' => ''] && $calls === [], 'nothing to translate');
+	$t = new Translator([$models[0]], '', null, $ask);
+	check($t->translate('Hi', '') === null && $t->errors === ['model 1: HTTP 429'], 'no model could translate');
 } finally {
 	unset($q);
 	unlink($file);
