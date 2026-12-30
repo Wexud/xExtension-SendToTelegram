@@ -105,6 +105,13 @@ final class Message {
 				$link->replaceWith(...iterator_to_array($link->childNodes));
 			}
 		}
+		// Bullets are whole sentences: separate them with an empty line
+		foreach (iterator_to_array($root->getElementsByTagName('li')) as $item) {
+			if ($item->nextElementSibling !== null) {
+				$item->appendChild($doc->createElement('br'));
+				$item->appendChild($doc->createElement('br'));
+			}
+		}
 		return (string)$doc->saveHTML($root);
 	}
 
@@ -171,7 +178,8 @@ final class Message {
 		}
 		$block = in_array($tag, ['div','p','li','ul','ol','blockquote','section','pre','tr','hr','h1','h2','h3','h4','h5','h6'], true);
 		if ($block) {
-			$this->breaks = max(1, $this->breaks);
+			// Set headings off with an empty line
+			$this->breaks = max(preg_match('/^h[1-6]$/', $tag) ? 2 : 1, $this->breaks);
 		}
 		if ($tag === 'li') {
 			$this->text('• ');

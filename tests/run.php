@@ -50,6 +50,8 @@ $digest = '<div class="daily-digest"><p><em>Category · Model</em></p><h3>Под
 $short = Message::build('', 'Digest', Message::compactDigest($digest), '', false, 'http://192.168.1.2/');
 check(count($short) === 1 && $short[0]['text'] === "<b>Digest</b><b>\n\nПодії</b>\nФакт [<a href=\"https://x.com/a?b=1&amp;c=2\">2</a>] [3]"
 	. "<b>\n\n1. Ринок</b><i>\nКурсив</i> <a href=\"https://x.com/z\">z</a>", 'compact digest');
+$list = Message::compactDigest('<div class="daily-digest"><h3>A</h3><ul><li>one</li><li>two</li></ul><hr><h3>1. B</h3><ul><li>three</li></ul></div>');
+check(Message::build('', 'T', $list, '', false, '')[0]['text'] === "<b>T</b><b>\n\nA</b>\n• one\n\n• two<b>\n\n1. B</b>\n• three", 'spacing in a compact digest');
 check(Message::compactDigest('<p>Not a digest</p>') === '<p>Not a digest</p>', 'compact mode ignores other content');
 $same = '<img src="https://pbs.twimg.com/media/Ab-1.jpg"><img src="https://pbs.twimg.com/media/Ab-1?format=jpg&amp;name=orig">';
 check(count(Message::build('F', 'T', $same, '', true, '')) === 2, 'one photo per Twitter picture');
