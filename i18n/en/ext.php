@@ -11,7 +11,7 @@
 /******************************************************************************/
 
 return array(
-	'telegram' => array(
+	'sendtotelegram' => array(
 		'no_configuration' => 'Please configure your Telegram settings below.',
 		'bot_token' => 'Bot token',
 		'chat_id' => 'Chat ID',
@@ -24,8 +24,8 @@ return array(
 		'exclude_filter_help' => 'Optional. Enter multiple feed names separated by commas to skip matched feeds. When set to * , all matched feeds will be excluded.',
 		'help' => 'Create a bot via @BotFather and enter your target chat ID via @userinfobot (user / group / channel).',
 		'about' => array (
-			'title' => 'About: Telegram Functions for FreshRSS',
-			'content' => 'A custom about page provided by the extension “xExtension-Telegram”.'
+			'title' => 'Send To Telegram',
+			'content' => 'A custom about page provided by the extension “xExtension-SendToTelegram”.'
 		),
 	),
 );

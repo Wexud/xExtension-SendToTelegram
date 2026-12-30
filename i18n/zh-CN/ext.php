@@ -11,7 +11,7 @@
 /******************************************************************************/
 
 return array(
-	'telegram' => array(
+	'sendtotelegram' => array(
 		'no_configuration' => '请在下方配置你的 Telegram 设置。',
 		'bot_token' => 'Bot Token',
 		'chat_id' => '聊天 ID',
@@ -24,8 +24,8 @@ return array(
 		'exclude_filter_help' => '可选。输入多个订阅源名称并用英文逗号分隔，以跳过命中的订阅源。如果设置为 *，则会排除所有命中的订阅源。',
 		'help' => '通过 @BotFather 创建机器人，并通过 @userinfobot 获取目标聊天 ID（用户 / 群组 / 频道）。',
 		'about' => array (
-			'title' => '关于：FreshRSS Telegram 推送功能',
-			'content' => '这是扩展 “xExtension-Telegram” 提供的自定义关于页面。',
+			'title' => 'Send To Telegram',
+			'content' => '这是扩展 “xExtension-SendToTelegram” 提供的自定义关于页面。',
 		),
 	),
 );

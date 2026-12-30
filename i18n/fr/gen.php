@@ -11,7 +11,7 @@
 /******************************************************************************/
 
 return array(
-	'menu' => array(
-		'about' => 'À propos de FreshRSS et du Push Telegram Bot',
+	'sendtotelegram' => array(
+		'about' => 'Send To Telegram',
 	),
 );

@@ -11,7 +11,7 @@
 /******************************************************************************/
 
 return array(
-	'telegram' => array(
+	'sendtotelegram' => array(
 		'no_configuration' => 'Bitte konfigurieren Sie unten Ihre Telegram-Einstellungen.',
 		'bot_token' => 'Bot-Token',
 		'chat_id' => 'Chat-ID',
@@ -24,8 +24,8 @@ return array(
 		'exclude_filter_help' => 'Optional. Geben Sie mehrere Feed-Namen durch Kommas getrennt ein, um passende Feeds auszuschließen. Wenn * gesetzt ist, werden alle passenden Feeds ausgeschlossen.',
 		'help' => 'Erstellen Sie einen Bot über @BotFather und geben Sie Ihre Ziel-Chat-ID über @userinfobot ein (Benutzer / Gruppe / Kanal).',
 		'about' => array (
-			'title' => 'Über: Telegram-Funktionen für FreshRSS',
-			'content' => 'Eine benutzerdefinierte „Über“-Seite, bereitgestellt von der Erweiterung „xExtension-Telegram“.',
+			'title' => 'Send To Telegram',
+			'content' => 'Eine benutzerdefinierte „Über“-Seite, bereitgestellt von der Erweiterung „xExtension-SendToTelegram“.',
 		),
 	),
 );

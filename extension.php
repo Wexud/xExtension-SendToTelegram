@@ -1,6 +1,6 @@
 <?php
 
-class TelegramExtension extends Minz_Extension {
+class SendToTelegramExtension extends Minz_Extension {
 	private const CONF_BOT_TOKEN = 'bot_token';
 	private const CONF_CHAT_ID = 'chat_id';
 	private const CONF_DISABLE_WEB_PAGE_PREVIEW = 'disable_web_page_preview';
